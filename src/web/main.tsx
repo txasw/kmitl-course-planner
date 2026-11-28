@@ -8,6 +8,7 @@ import { createOnboardingRepository } from '@/lib/storage/onboarding';
 import { openIndexedDbStorage } from '@/lib/storage/indexedDbAdapter';
 import { createWriteFence } from '@/lib/storage/writeFence';
 import type { InstallRepository } from '@/lib/storage/install';
+import { installTarget } from '@/lib/web/installTarget';
 import { createWebSend } from './webSend';
 import { WebApp } from './WebApp';
 
@@ -17,7 +18,8 @@ import { WebApp } from './WebApp';
 // document head, where the browser registers its @property rules. It opens the IndexedDB
 // store, stamps this build in the write fence before any plan can be saved, builds the
 // repositories over the fenced store, and injects the in page send. The web app has no
-// install event, so the install record always reads as absent.
+// install event, so the install record always reads as absent. It reads the user agent
+// once, so the menu offers to install the extension only where that can work.
 const NO_INSTALL: Pick<InstallRepository, 'load'> = {
   load: () => Promise.resolve(null),
 };
@@ -45,6 +47,8 @@ async function boot(): Promise<void> {
   await fence.stamp().catch(() => undefined);
   const { adapter } = fence;
   const onboardingRecord = createOnboardingRepository(adapter);
+  // Chromium alone offers the client hints, which the DOM typings leave out.
+  const userAgentData: unknown = Reflect.get(navigator, 'userAgentData');
 
   createRoot(container).render(
     <WebApp
@@ -56,6 +60,10 @@ async function boot(): Promise<void> {
       }}
       onboarding={{ install: NO_INSTALL, record: onboardingRecord }}
       storageAvailable={storage.available}
+      installTarget={installTarget({
+        userAgent: navigator.userAgent,
+        userAgentData,
+      })}
     />,
   );
 }

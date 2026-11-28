@@ -21,6 +21,7 @@ import {
 import { ProductTour } from '@/features/onboarding/ProductTour';
 import { useProductTourStart } from '@/features/onboarding/useProductTourStart';
 import { WebFrame } from '@/features/web/WebFrame';
+import type { InstallTarget } from '@/lib/web/installTarget';
 import { webChrome } from './webChrome';
 
 interface WebAppProps {
@@ -30,6 +31,8 @@ interface WebAppProps {
   onboarding: OnboardingPersistenceDeps;
   /** False when the browser keeps no site storage and plans live in memory only. */
   storageAvailable: boolean;
+  /** The store this browser can install the extension from, or null for none. */
+  installTarget: InstallTarget | null;
 }
 
 // Root component of the web app. The panel is the page, so the root opens it once
@@ -45,6 +48,7 @@ export function WebApp({
   search,
   onboarding,
   storageAvailable,
+  installTarget,
 }: WebAppProps) {
   usePrefsPersistence(prefs);
   usePlanPersistence(plans);
@@ -53,7 +57,10 @@ export function WebApp({
   useLayoutEffect(() => {
     uiStore.getState().open();
   }, []);
-  const chrome = useMemo(() => webChrome(storageAvailable), [storageAvailable]);
+  const chrome = useMemo(
+    () => webChrome(storageAvailable, installTarget),
+    [storageAvailable, installTarget],
+  );
   return (
     <ShellChromeContext.Provider value={chrome}>
       <SearchDepsProvider value={search}>

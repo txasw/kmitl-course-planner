@@ -5,6 +5,8 @@ import {
   ENGLISH_DISCLAIMER,
   englishPage,
 } from '../../scripts/web/englishPage.mjs';
+import en from '../../src/lib/i18n/en.json';
+import th from '../../src/lib/i18n/th.json';
 
 // The English web app page is the built Thai page with only its language, its meta
 // description, and its social card locale changed, so both pages load the same hashed
@@ -59,5 +61,10 @@ describe('the English web app page', () => {
 
   it('describes the English page with the privacy policy disclaimer', () => {
     expect(collapse(read('docs/PRIVACY.md'))).toContain(ENGLISH_DISCLAIMER);
+  });
+
+  it('uses the disclaimers the app shows in its menu', () => {
+    expect(ENGLISH_DISCLAIMER).toBe(en['web.disclaimer']);
+    expect(THAI_DISCLAIMER).toBe(th['web.disclaimer']);
   });
 });
