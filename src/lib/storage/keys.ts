@@ -77,6 +77,13 @@ export const FILL_KEY = 'kcp:regfill';
  */
 export const HOST_CHECK_KEY = 'kcp:hostcheck';
 
+/**
+ * Web app build stamp: the newest app version any tab of the web app has booted.
+ * The write fence reads it before each plan root write, so a tab running an older
+ * build never writes over plans a newer build saved. The extension never uses it.
+ */
+export const WEB_BUILD_KEY = 'kcp:web:build';
+
 /** Key under which a corrupt root blob is preserved for later export. */
 export function quarantineKey(timestamp: string): string {
   return `kcp:quarantine:${timestamp}`;

@@ -13,6 +13,7 @@ import {
   TAB_INTENTS_KEY,
   TAB_INTENT_TTL_MS,
   TEACH_TABLE_TTL_MS,
+  WEB_BUILD_KEY,
   quarantineKey,
   refCacheKey,
   teachCacheKey,
@@ -44,6 +45,7 @@ describe('onboarding keys', () => {
     REGKIT_KEY,
     CHECKLIST_KEY,
     FILL_KEY,
+    WEB_BUILD_KEY,
   ];
 
   it('names the install, onboarding and tab intent records', () => {
