@@ -126,6 +126,14 @@ const ACTUATOR_SYNTAX = actionSyntax(
   'The fill actuator only writes the field, dispatches input, and clicks.',
 );
 
+// Product code never imports the Worker program, so a Worker module such as the egress
+// with its one fetch cannot be pulled into the extension or the web app. A relative path
+// that climbs to a worker/ folder, or the root alias to it, is refused (ADR-0080).
+const NO_SRC_WORKER = {
+  regex: String.raw`(?:^|/)\.\./(?:[^?]*/)?worker(?:/|$)|^(?:@@|~~)/worker(?:/|$)`,
+  message: 'Product code may not import the Worker program (ADR-0080).',
+};
+
 // Only a fill button's click handler may issue the student press that starts a run.
 const PRESS_ISSUER = {
   group: ['**/studentPress'],
@@ -432,12 +440,24 @@ export default tseslint.config(
     },
   },
 
+  // No product module or test imports the Worker program. Each import setting below
+  // replaces this one for its files, so each carries the Worker pattern along.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [NO_SRC_WORKER] }],
+    },
+  },
+
   // No product module but the fill buttons may issue a student press.
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.{ts,tsx}', 'src/features/regis/fill/FillControls.tsx'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [PRESS_ISSUER] }],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [PRESS_ISSUER, NO_SRC_WORKER] },
+      ],
     },
   },
 
@@ -449,7 +469,7 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [REGIS_IMPORT, PRESS_ISSUER] },
+        { patterns: [REGIS_IMPORT, PRESS_ISSUER, NO_SRC_WORKER] },
       ],
     },
   },
@@ -471,6 +491,7 @@ export default tseslint.config(
           patterns: [
             { group: HOST_EGRESS_PATTERNS, message: NO_HOST_EGRESS },
             PRESS_ISSUER,
+            NO_SRC_WORKER,
           ],
         },
       ],
