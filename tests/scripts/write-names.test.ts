@@ -2,10 +2,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// KCP never registers on the student's behalf, so no source file and no built bundle
-// names the host's registration writes or the methods and dialogs that lead to them.
-// KCP code never needs these names, so any match is a defect, in the style of the debug
-// canary check. The built bundles are scanned when a build is present.
+// KCP never registers on the student's behalf, so no source file, no Worker file, and no
+// built bundle names the host's registration writes or the methods and dialogs that lead
+// to them. KCP code never needs these names, so any match is a defect, in the style of
+// the debug canary check. The built bundles are scanned when a build is present.
 
 const WRITE_NAMES = [
   'regis-pre-regis',
@@ -42,7 +42,7 @@ function matchesIn(dir: string): string[] {
 }
 
 describe('the registration write name scan', () => {
-  it.each(['src', 'tests/fixtures', 'tests/e2e/host'])(
+  it.each(['src', 'worker', 'tests/fixtures', 'tests/e2e/host'])(
     'finds no write name in %s',
     (dir) => {
       expect(matchesIn(dir)).toEqual([]);

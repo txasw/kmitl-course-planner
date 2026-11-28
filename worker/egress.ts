@@ -58,3 +58,9 @@ export function createEgress(inner: typeof fetch, now: () => number): Egress {
     );
   };
 }
+
+/** The egress the deployed Worker uses, over the runtime's own fetch. */
+export const egress: Egress = createEgress(
+  (input, init) => fetch(input, init),
+  Date.now,
+);

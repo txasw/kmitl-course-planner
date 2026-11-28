@@ -1,0 +1,83 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import faculty from '../tests/fixtures/faculty.capture.json?raw';
+import worker from './index';
+
+const SITE = 'https://kcp.cecs.sh';
+
+/** A runtime fetch that answers the faculty list, so no test reaches a network. */
+function stubRuntimeFetch(): ReturnType<typeof vi.fn<typeof fetch>> {
+  const runtimeFetch = vi.fn<typeof fetch>(() =>
+    Promise.resolve(new Response(faculty)),
+  );
+  vi.stubGlobal('fetch', runtimeFetch);
+  return runtimeFetch;
+}
+
+function assetsEnv(answer: Response) {
+  const assetsFetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(answer),
+  );
+  return { env: { ASSETS: { fetch: assetsFetch } }, assetsFetch };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('the Worker entry', () => {
+  it('answers an /api path through the handler and its egress', async () => {
+    const runtimeFetch = stubRuntimeFetch();
+    const { env, assetsFetch } = assetsEnv(new Response('asset'));
+    const response = await worker.fetch(
+      new Request(`${SITE}/api/ref/faculty`, {
+        headers: { 'KCP-Client': 'web-1', 'Sec-Fetch-Site': 'same-origin' },
+      }),
+      env,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(faculty);
+    const [request] = runtimeFetch.mock.calls[0] ?? [];
+    expect(request instanceof Request ? request.url : request).toBe(
+      'https://api.reg.kmitl.ac.th/faculty/?function=get-faculty',
+    );
+    expect(assetsFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['/api', '/api/'])(
+    'answers %s with the handler 404 and no fetch',
+    async (path) => {
+      const runtimeFetch = stubRuntimeFetch();
+      const { env } = assetsEnv(new Response('asset'));
+      const response = await worker.fetch(new Request(`${SITE}${path}`), env);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'not_found' });
+      expect(runtimeFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('hands a missing file to the assets binding with the site headers', async () => {
+    const runtimeFetch = stubRuntimeFetch();
+    const { env, assetsFetch } = assetsEnv(
+      new Response('missing', { status: 404 }),
+    );
+    const response = await worker.fetch(
+      new Request(`${SITE}/apis/missing.png`),
+      env,
+    );
+    expect(assetsFetch).toHaveBeenCalledOnce();
+    expect(response.status).toBe(404);
+    expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(response.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'none'",
+    );
+    expect(response.headers.has('Set-Cookie')).toBe(false);
+    expect(runtimeFetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses an environment without the assets binding', async () => {
+    stubRuntimeFetch();
+    await expect(
+      worker.fetch(new Request(`${SITE}/missing`), { ASSETS: {} }),
+    ).rejects.toThrow();
+  });
+});
