@@ -88,33 +88,54 @@ export function createWriteFence(options: WriteFenceOptions): WriteFence {
     if (otherBuild || (await newerSchemaStored())) markStale();
   }
 
+  // A store that refuses as a stale tab, such as a database a newer build
+  // upgraded, latches the fence as well, so the tab shows its reload notice.
+  async function observe<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof StaleTabRefusal) markStale();
+      throw error;
+    }
+  }
+
   const fenced: StorageAdapter = {
-    get: (key) => adapter.get(key),
-    remove: (key) => adapter.remove(key),
-    async set(key, value) {
-      if (key === ROOT_KEY) {
-        if (state === 'current') await checkBeforeRootWrite();
-        if (isStaleNow()) {
-          throw new StaleTabRefusal(
-            'another build of the app owns these plans',
-          );
+    get: (key) => observe(() => adapter.get(key)),
+    remove: (key) => observe(() => adapter.remove(key)),
+    set: (key, value) =>
+      observe(async () => {
+        if (key === ROOT_KEY) {
+          if (state === 'current') await checkBeforeRootWrite();
+          if (isStaleNow()) {
+            throw new StaleTabRefusal(
+              'another build of the app owns these plans',
+            );
+          }
         }
-      }
-      await adapter.set(key, value);
-    },
+        await adapter.set(key, value);
+      }),
   };
   if (adapter.keys !== undefined) {
-    fenced.keys = adapter.keys.bind(adapter);
+    const keys = adapter.keys.bind(adapter);
+    fenced.keys = () => observe(keys);
+  }
+
+  async function stampOnce(): Promise<void> {
+    if (await newerSchemaStored()) {
+      markStale();
+    } else if ((await readStamp()) !== ownVersion) {
+      await adapter.set(WEB_BUILD_KEY, { version: ownVersion });
+    }
   }
 
   return {
     adapter: fenced,
     async stamp() {
       if (state === 'current') {
-        if (await newerSchemaStored()) {
-          markStale();
-        } else if ((await readStamp()) !== ownVersion) {
-          await adapter.set(WEB_BUILD_KEY, { version: ownVersion });
+        try {
+          await observe(stampOnce);
+        } catch (error) {
+          if (!(error instanceof StaleTabRefusal)) throw error;
         }
       }
       return state;
