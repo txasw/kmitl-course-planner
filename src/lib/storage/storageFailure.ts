@@ -14,3 +14,17 @@ export class StorageFailure extends Error {
     this.detail = storageError(message);
   }
 }
+
+/**
+ * The refusal a web tab meets once another build of the app owns the store. It is
+ * a StorageFailure, so a caller that only knows storage failures still reports it,
+ * and its own class, so the plan autosave can tell it from a failed save and stop
+ * rather than offer a retry that cannot succeed; the tab's reload notice is then
+ * the one thing the student sees.
+ */
+export class StaleTabRefusal extends StorageFailure {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaleTabRefusal';
+  }
+}

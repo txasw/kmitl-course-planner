@@ -78,9 +78,10 @@ export const FILL_KEY = 'kcp:regfill';
 export const HOST_CHECK_KEY = 'kcp:hostcheck';
 
 /**
- * Web app build stamp: the newest app version any tab of the web app has booted.
- * The write fence reads it before each plan root write, so a tab running an older
- * build never writes over plans a newer build saved. The extension never uses it.
+ * Web app build stamp: the app version of the web app tab that booted last, which
+ * is the build the site serves. The write fence reads it before each plan root
+ * write, so a tab still running another build never writes over plans in its own
+ * shape. The extension never uses it.
  */
 export const WEB_BUILD_KEY = 'kcp:web:build';
 
