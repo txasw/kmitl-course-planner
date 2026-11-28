@@ -26,7 +26,7 @@ import { WebApp } from './WebApp';
 // fenced store, and injects the in page send. The web app has no
 // install event, so the install record always reads as absent. It reads the user agent
 // once, so the menu offers to install the extension only where that can work, and starts
-// the panel in the language of the page it opened, until a stored choice says otherwise.
+// the panel in the language of the page it opened while no preferences are stored.
 const NO_INSTALL: Pick<InstallRepository, 'load'> = {
   load: () => Promise.resolve(null),
 };

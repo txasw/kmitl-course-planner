@@ -60,6 +60,7 @@ afterEach(() => {
   act(() => {
     uiStore.getState().close();
     uiStore.getState().setLanguage('th');
+    uiStore.getState().setSuggestObjective('coverAll');
     staleTabStore.setState({ stale: false });
   });
   onboardingStore.setState(initialOnboardingData());
@@ -168,7 +169,7 @@ describe('WebApp', () => {
     expect(screen.queryByText(/^v\d/)).not.toBeInTheDocument();
   });
 
-  it('keeps the language the page seeded when no choice is stored', async () => {
+  it('keeps the language the page seeded when no preferences are stored', async () => {
     uiStore.getState().setLanguage('en');
     const load = vi.fn(() => Promise.resolve(null));
     renderWebApp({ prefs: { load, save: () => Promise.resolve() } });
@@ -179,6 +180,27 @@ describe('WebApp', () => {
     expect(uiStore.getState().language).toBe('en');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
       'KCP web version, Beta',
+    );
+  });
+
+  it('stores the seeded language with the first preference changed', async () => {
+    uiStore.getState().setLanguage('en');
+    const save = vi.fn<PrefsRepository['save']>(() => Promise.resolve());
+    const load = vi.fn(() => Promise.resolve(null));
+    renderWebApp({ prefs: { load, save } });
+    await waitFor(() => {
+      expect(load).toHaveBeenCalled();
+    });
+    await act(() => Promise.resolve());
+    expect(save).not.toHaveBeenCalled();
+    act(() => {
+      uiStore.getState().setSuggestObjective('maxCredits');
+    });
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        language: 'en',
+        suggestObjective: 'maxCredits',
+      }),
     );
   });
 
