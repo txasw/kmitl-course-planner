@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type MockInstance } from 'vitest';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
 import subjectIdLength from '../tests/fixtures/regressions/teach-table.subject-id-length.error.json?raw';
 import teachTable from '../tests/fixtures/teach-table.by_subject_id.capture.json?raw';
@@ -368,13 +368,72 @@ describe('the answer to any other upstream outcome', () => {
     expect(await errorOf(response)).toEqual({ error: 'unavailable' });
   });
 
-  it('answers an upstream timeout with a 429', async () => {
-    const { handler } = setup(() => {
-      throw new DOMException('The operation timed out.', 'TimeoutError');
+  // These stubs behave as fetch does on abort: the call rejects, or the body stream
+  // errors, with the signal's reason. The route wait is shortened to a real one
+  // millisecond timeout, so the runtime's own abort reason reaches the handler.
+  function withShortTimeout(): MockInstance<typeof AbortSignal.timeout> {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    return vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation(() => timeout(1));
+  }
+
+  async function rejectOnAbort(request: Request): Promise<never> {
+    await new Promise<void>((resolve) => {
+      request.signal.addEventListener('abort', () => {
+        resolve();
+      });
     });
-    const response = await handler(apiRequest('/api/ref/faculty'));
-    expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('15');
+    // Throws the reason as is; the type system does not know it always throws here.
+    request.signal.throwIfAborted();
+    throw new Error('the abort event fires only on an aborted signal');
+  }
+
+  function bodyErroredOnAbort(request: Request): Response {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('['));
+        request.signal.addEventListener('abort', () => {
+          controller.error(request.signal.reason);
+        });
+      },
+    });
+    return new Response(body, { status: 200 });
+  }
+
+  it.each([
+    ['while the call waits for headers', rejectOnAbort],
+    ['while the body is read', bodyErroredOnAbort],
+  ])('answers an upstream timeout %s with a 429', async (_name, answer) => {
+    const timeout = withShortTimeout();
+    try {
+      const { handler } = setup(answer);
+      const response = await handler(apiRequest('/api/ref/faculty'));
+      expect(timeout).toHaveBeenCalledWith(13_000);
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('15');
+      expect(await errorOf(response)).toEqual({ error: 'unavailable' });
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it('answers a timeout whose reason is not an Error with a 429', async () => {
+    const timer = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(timer.signal);
+    try {
+      const { handler } = setup((request) => {
+        const pending = rejectOnAbort(request);
+        timer.abort('the wait ran out');
+        return pending;
+      });
+      const response = await handler(apiRequest('/api/ref/faculty'));
+      expect(response.status).toBe(429);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('answers a network failure with a 502', async () => {
