@@ -203,33 +203,35 @@ export async function writeStorage(
   );
 }
 
-/** Where a spec meets the app: past the first run, or as a first visit. */
-export type Visit = 'returning' | 'first';
-
 export interface OpenAppOptions {
   /** The Thai page at /app/ by default, or the English page at /app/en/. */
   path?: '/app/' | '/app/en/';
-  visit?: Visit;
+  /** Whether the product tour was walked, so it stays away, or is due as on a first visit. */
+  tour?: 'walked' | 'due';
+  /** Whether the first visit notice was closed, or is due as on a first visit. */
+  notice?: 'closed' | 'due';
 }
 
 /**
- * Load the web app. A returning visit seeds the onboarding record with the tour walked
- * and the first visit notice closed, so the panel opens on the search form with no layer
- * over it; the seed is written from a plain file of the same origin before the app runs.
+ * Load the web app. By default the student has walked the tour and closed the first visit
+ * notice, so the panel opens on the search form with nothing over it. The records are
+ * written from a plain file of the same origin before the app runs.
  */
 export async function openApp(
   page: Page,
-  { path = '/app/', visit = 'returning' }: OpenAppOptions = {},
+  { path = '/app/', tour = 'walked', notice = 'closed' }: OpenAppOptions = {},
 ): Promise<void> {
-  if (visit === 'returning') {
+  const seed: Record<string, unknown> = {};
+  if (tour === 'walked') seed[ONBOARDING_KEY] = settledRecord();
+  if (notice === 'closed') {
+    seed[WEB_NOTICE_KEY] = {
+      schemaVersion: 1,
+      firstVisitClosedAt: '2026-11-06T08:00:00.000Z',
+    };
+  }
+  if (Object.keys(seed).length > 0) {
     await page.goto('/robots.txt');
-    await writeStorage(page, {
-      [ONBOARDING_KEY]: settledRecord(),
-      [WEB_NOTICE_KEY]: {
-        schemaVersion: 1,
-        firstVisitClosedAt: '2026-11-06T08:00:00.000Z',
-      },
-    });
+    await writeStorage(page, seed);
   }
   const response = await page.goto(path);
   if (response?.status() !== 200) {
