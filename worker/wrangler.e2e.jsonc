@@ -1,0 +1,45 @@
+// The local site the web end to end specs run against with wrangler dev, never
+// deployed (ADR-0080). It serves the built site, the web app included, with the real
+// site/_headers and _redirects, and runs the Worker first for /api as the deployed
+// configuration will. The kill switch is off here, so the Worker answers every /api
+// request that passes the contract checks with unavailable and never reaches KMITL; the
+// browser specs answer /api in the page before a request leaves it, and the headers
+// smoke sends only requests the Worker refuses. The rate limit bindings and the salt are
+// local stand ins the Worker reads at the start of every /api request.
+{
+  "name": "kcp-web-e2e",
+  "main": "./index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["enable_request_signal"],
+  "assets": {
+    "directory": "../site",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api", "/api/*"],
+  },
+  "vars": { "CLIENT_KEY_SALT": "e2e-salt", "UPSTREAM_MODE": "off" },
+  "ratelimits": [
+    {
+      "name": "UPSTREAM_CLIENT",
+      "namespace_id": "2001",
+      "simple": { "limit": 40, "period": 60 },
+    },
+    {
+      "name": "UPSTREAM_BUDGET",
+      "namespace_id": "2002",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "UPSTREAM_KEY",
+      "namespace_id": "2003",
+      "simple": { "limit": 2, "period": 10 },
+    },
+    {
+      "name": "UPSTREAM_FAILURES",
+      "namespace_id": "2004",
+      "simple": { "limit": 10, "period": 60 },
+    },
+  ],
+  "send_metrics": false,
+}

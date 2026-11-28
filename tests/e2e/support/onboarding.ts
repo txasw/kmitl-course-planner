@@ -61,7 +61,7 @@ const COACHED_RECORD: OnboardingRecord = {
 };
 
 // The first run as done: the entry prompt off, the coach mark away for the day.
-function settledRecord(): OnboardingRecord {
+export function settledRecord(): OnboardingRecord {
   return { ...COACHED_RECORD, coachMarkSnoozedOn: snoozeDay() };
 }
 
