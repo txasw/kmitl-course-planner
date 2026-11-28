@@ -425,6 +425,7 @@
   "error.network": "Could not reach the service.",
   "error.timeout": "The request timed out.",
   "error.http": "The server returned an error.",
+  "error.busy": "The course service is busy or not answering. Try again later.",
   "error.subjectIdLength": "The subject id must be exactly 8 digits.",
   "error.validation": "The response did not match the expected format.",
   "error.storage": "Could not read the stored data.",

@@ -33,6 +33,10 @@ describe('errorMessageKey', () => {
     expect(errorMessageKey(httpError(500, 'server'))).toBe('error.http');
   });
 
+  it('maps a 429 to the busy message', () => {
+    expect(errorMessageKey(httpError(429, 'busy'))).toBe('error.busy');
+  });
+
   it('maps the other error kinds to their message', () => {
     expect(errorMessageKey(networkError('x'))).toBe('error.network');
     expect(errorMessageKey(timeoutError('x'))).toBe('error.timeout');
