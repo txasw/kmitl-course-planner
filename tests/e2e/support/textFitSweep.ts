@@ -39,7 +39,7 @@ export const RESULTS_TIMEOUT = 15_000;
 export type Language = 'th' | 'en';
 
 /** A dictionary read off disk, so the spec names every control by its product key. */
-function dictionary(language: Language): Record<string, string> {
+export function dictionary(language: Language): Record<string, string> {
   // Test only assertion: the dictionaries are flat string maps, which t() relies on too.
   return JSON.parse(
     readFileSync(join(process.cwd(), `src/lib/i18n/${language}.json`), 'utf8'),
