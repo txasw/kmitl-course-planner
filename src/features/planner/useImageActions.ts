@@ -56,19 +56,26 @@ export function canCopyImage(): boolean {
   );
 }
 
-/** Write a pending image to the clipboard within the press that asked for it. A refusal
- * that comes before the item reads the image, or a clipboard that throws at once, still
- * observes the capture, so its failure is reported once through the returned promise. */
-function writeImage(image: Promise<Blob>): Promise<void> {
-  image.catch(() => undefined);
+/** Write a pending image to the clipboard within the press that asked for it, and settle only
+ * once the capture has settled too. A clipboard can refuse before the item reads the image,
+ * while the capture still runs, and the busy guard must hold until that capture ends: a second
+ * capture beside it would share its patch of the global computed style. The copy fails when
+ * either the capture or the write does, and a clipboard that throws at once fails the same
+ * way, through the returned promise. */
+async function writeImage(image: Promise<Blob>): Promise<void> {
+  let write: Promise<void>;
   try {
-    return navigator.clipboard.write([
+    write = navigator.clipboard.write([
       new ClipboardItem({ 'image/png': image }),
     ]);
   } catch (error) {
-    return Promise.reject(
+    write = Promise.reject(
       error instanceof Error ? error : new Error(String(error)),
     );
+  }
+  const outcomes = await Promise.allSettled([image, write]);
+  if (outcomes.some((outcome) => outcome.status === 'rejected')) {
+    throw new Error('The poster image did not reach the clipboard');
   }
 }
 
