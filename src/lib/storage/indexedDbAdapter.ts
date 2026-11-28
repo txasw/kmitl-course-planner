@@ -1,9 +1,12 @@
 // The key value adapter the web app stores through, over IndexedDB (database kcp,
 // store kv), in place of the extension's browser.storage.local. Each value is kept
-// as a JSON string, so a round trip drops undefined properties and turns dates into
-// strings exactly as storage.local and runtime messaging do in Chrome, and a value
-// read back is always a fresh copy. The repositories above validate every read
-// through Zod, as they do over the extension adapter, so this layer only copies.
+// as a JSON string, so a round trip drops undefined properties and turns a date into
+// its ISO string, as Chrome's runtime messaging does, and a value read back is
+// always a fresh copy. storage.local follows its own rules for such values (Chrome
+// converts them to its own value type, Firefox keeps them through structured clone),
+// but the app stores only JSON shaped data, which comes back the same through all
+// three. The repositories above validate every read through Zod, as they do over
+// the extension adapter, so this layer only copies.
 //
 // Where IndexedDB cannot open, such as a browser that blocks site storage, the app
 // still runs over an in memory store with the same JSON copy rule, and the result
