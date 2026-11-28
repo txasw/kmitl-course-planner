@@ -11,7 +11,7 @@ import type { InstallRepository } from '@/lib/storage/install';
 import { installTarget } from '@/lib/web/installTarget';
 import { uiStore } from '@/features/shell/uiStore';
 import { reloadPage } from '@/features/shell/hostLocation';
-import { staleTabStore } from '@/features/web/staleTabStore';
+import { createStaleLatch, staleTabStore } from '@/features/web/staleTabStore';
 import { createNoticeRepository } from '@/features/web/noticeRecord';
 import { seedLanguage } from './languageSeed';
 import { createWebSend } from './webSend';
@@ -22,8 +22,8 @@ import { WebApp } from './WebApp';
 // page's host element, with the built stylesheet linked inside it as well as in the
 // document head, where the browser registers its @property rules. It opens the IndexedDB
 // store, stamps this build in the write fence before any plan can be saved, has a fence
-// that meets a newer build raise the reload notice, builds the repositories over the
-// fenced store, and injects the in page send. The web app has no
+// that meets another build after the boot raise the reload notice, builds the
+// repositories over the fenced store, and injects the in page send. The web app has no
 // install event, so the install record always reads as absent. It reads the user agent
 // once, so the menu offers to install the extension only where that can work, and starts
 // the panel in the language of the page it opened while no preferences are stored.
@@ -45,16 +45,18 @@ async function boot(): Promise<void> {
   shadow.append(container);
 
   const storage = await openIndexedDbStorage();
+  const latch = createStaleLatch(() => {
+    staleTabStore.getState().markStale();
+  });
   const fence = createWriteFence({
     adapter: storage.adapter,
     appVersion: __KCP_WEB_VERSION__,
-    onStale: () => {
-      staleTabStore.getState().markStale();
-    },
+    onStale: latch.onStale,
   });
   // A stamp that fails to write leaves the fence open, which is no worse than a store
   // with no fence; the plan saves then report their own failures as usual.
   await fence.stamp().catch(() => undefined);
+  latch.finishBoot();
   const { adapter } = fence;
   const onboardingRecord = createOnboardingRepository(adapter);
   // Chromium alone offers the client hints, which the DOM typings leave out.

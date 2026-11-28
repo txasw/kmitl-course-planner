@@ -485,7 +485,7 @@ describe('usePlanPersistence autosave state', () => {
     expect(autosaveStore.getState().status).toBe('off');
   });
 
-  it('never turns autosave on when the read is refused as a stale tab', async () => {
+  it('shows the refused card and never autosaves when the read is refused as a stale tab', async () => {
     vi.useFakeTimers();
     const save = vi.fn(() => Promise.resolve(ok(undefined)));
     const repo: PlanRepository = {
@@ -502,6 +502,10 @@ describe('usePlanPersistence autosave state', () => {
     edit();
     await advance(300);
     expect(save).not.toHaveBeenCalled();
+    expect(storageIssueStore.getState().issue).toEqual({
+      kind: 'refused',
+      reason: 'a newer build upgraded the database',
+    });
   });
 
   it('turns off on unmount', async () => {
