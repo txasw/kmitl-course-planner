@@ -23,6 +23,15 @@ const DESKTOP = { width: 1440, height: 900 };
 // disjoint from .debug.spec.ts, so no project needs an ignore list.
 const SMALL_SCREEN_SPECS = /\.(responsive|touch)\.spec\.ts$/;
 
+// The web app specs run in plain Chromium and WebKit pages against the built site, which
+// pnpm site:app and wrangler dev serve with the real site/_headers and the Worker in
+// front of /api (ADR-0080). The local configuration keeps the Worker's upstream off, and
+// the specs answer /api in the page from the captures, so no request reaches KMITL. HTTPS
+// keeps the pages on the scheme their policy upgrades to. The suffix is disjoint from
+// every other pattern here.
+const WEB_ORIGIN = 'https://127.0.0.1:8798';
+const WEB_SPECS = /\.web\.spec\.ts$/;
+
 export default defineConfig<TestOptions>({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -35,6 +44,21 @@ export default defineConfig<TestOptions>({
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? 'github' : 'list',
   use: { ignoreHTTPSErrors: true },
+  // The extension specs never reach this server; it starts for every run because the
+  // runner cannot tell which projects a run selects. It waits on a landing file, so a run
+  // without the web app built still starts, and the web fixtures name the missing build.
+  webServer: {
+    command:
+      'pnpm exec wrangler dev -c worker/wrangler.e2e.jsonc --ip 127.0.0.1 --port 8798 --local-protocol https --show-interactive-dev-session=false',
+    url: `${WEB_ORIGIN}/robots.txt`,
+    ignoreHTTPSErrors: true,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+    env: { WRANGLER_SEND_METRICS: 'false' },
+    // A browser that refuses the local certificate before it is told to ignore it logs a
+    // failed handshake for every spec, which says nothing about the spec.
+    stderr: 'ignore',
+  },
   projects: [
     { name: 'smoke', testMatch: /manifest\.smoke\.spec\.ts$/ },
     {
@@ -67,6 +91,16 @@ export default defineConfig<TestOptions>({
         deviceScaleFactor: 2,
         hasTouch: true,
       },
+    },
+    {
+      name: 'web-chromium',
+      testMatch: WEB_SPECS,
+      use: { browserName: 'chromium', baseURL: WEB_ORIGIN, viewport: DESKTOP },
+    },
+    {
+      name: 'web-webkit',
+      testMatch: WEB_SPECS,
+      use: { browserName: 'webkit', baseURL: WEB_ORIGIN, viewport: DESKTOP },
     },
   ],
 });
