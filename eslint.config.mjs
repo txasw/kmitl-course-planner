@@ -276,7 +276,9 @@ export default tseslint.config(
     ignores: [
       '.wxt/**',
       '.output/**',
-      '.wrangler/**',
+      // Wrangler's work folder, beside the configuration it runs: the root one, and the
+      // one wrangler dev writes under worker/ for the web end to end site.
+      '**/.wrangler/**',
       // The built web app, which pnpm site:app writes and git ignores.
       'site/app/**',
       'coverage/**',
