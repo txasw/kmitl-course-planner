@@ -38,6 +38,36 @@ test('shows the sharing toolbar only in preview mode', async ({ context }) => {
   );
 });
 
+// The copy writes the clipboard within the press with the capture still pending, the form
+// Safari and Firefox need to keep the press; this proves Chromium takes it too and that a
+// real PNG lands on the clipboard once the capture finishes.
+test('copies the poster image to the clipboard', async ({ context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const page = await openPlanner(context);
+  await syntheticSearch(page);
+  await addCourse(page, '90000001');
+  await expect(page.locator(block('900001'))).toBeVisible();
+
+  await page.getByRole('button', { name: 'ส่งออก', exact: true }).click();
+  await page.getByRole('button', { name: 'คัดลอกรูปภาพ', exact: true }).click();
+  await expect(page.getByText('คัดลอกรูปภาพแล้ว')).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const image = await page.evaluate(async () => {
+    const items = await navigator.clipboard.read();
+    const item = items.find((entry) => entry.types.includes('image/png'));
+    if (item === undefined) return null;
+    const blob = await item.getType('image/png');
+    const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+    return { size: blob.size, head: Array.from(head) };
+  });
+  expect(image).not.toBeNull();
+  expect(image?.size).toBeGreaterThan(0);
+  // The PNG signature, so the clipboard holds an image rather than an empty item.
+  expect(image?.head).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+});
+
 test('round trips a plan through JSON export and import', async ({
   context,
   mock,
