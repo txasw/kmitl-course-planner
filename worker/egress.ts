@@ -3,8 +3,9 @@
 // table the registrar origin, the path /api/, the one teach table function, and a query
 // that passes the contract again and is in the canonical sorted form the Worker builds.
 // Anything else is refused with no network call. The request is new: a GET with only
-// an Accept header, no redirect following, no cache, and a timeout, so no header of the
-// browser's request, its cookies, referrer, origin, or address, is ever passed on.
+// an Accept header, no redirect following, no cache, and the caller's timeout signal, so
+// no header of the browser's request, its cookies, referrer, origin, or address, is ever
+// passed on.
 
 import { parseTeachTableQuery } from '../src/lib/api/proxyContract';
 import {
@@ -15,8 +16,11 @@ import {
 } from '../src/lib/api/upstream';
 import { sortedParams } from './params';
 
-/** Fetch one allowlisted upstream address, waiting at most the given time. */
-export type Egress = (address: string, timeoutMs: number) => Promise<Response>;
+/** Fetch one allowlisted upstream address, aborted when the signal aborts. */
+export type Egress = (
+  address: string,
+  signal: AbortSignal,
+) => Promise<Response>;
 
 export class EgressRefusedError extends Error {
   override readonly name = 'EgressRefusedError';
@@ -43,7 +47,7 @@ export function isAllowedUpstream(address: string, nowMs: number): boolean {
 
 /** An egress over the given fetch that refuses every address off the allowlist. */
 export function createEgress(inner: typeof fetch, now: () => number): Egress {
-  return (address, timeoutMs) => {
+  return (address, signal) => {
     if (!isAllowedUpstream(address, now())) {
       return Promise.reject(new EgressRefusedError(address));
     }
@@ -52,7 +56,7 @@ export function createEgress(inner: typeof fetch, now: () => number): Egress {
         method: 'GET',
         redirect: 'manual',
         cache: 'no-store',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
         headers: { Accept: 'application/json' },
       }),
     );

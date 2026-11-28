@@ -49,15 +49,14 @@ function isOwnClient(headers: Headers): boolean {
   );
 }
 
-function isTimeout(error: unknown): boolean {
-  return error instanceof Error && error.name === 'TimeoutError';
-}
-
-function failureFor(error: unknown): Response {
+// A timeout is told by the handler's own signal, not by the shape of the error, because
+// the runtime may reject the fetch or error the body stream with a reason that is not an
+// Error, and a timeout answered as a 502 would be retried by the client.
+function failureFor(error: unknown, timeout: AbortSignal): Response {
   if (error instanceof EgressRefusedError) {
     return egressRefused();
   }
-  return isTimeout(error) ? upstreamUnavailable() : upstreamFailed();
+  return timeout.aborted ? upstreamUnavailable() : upstreamFailed();
 }
 
 async function classify(
@@ -88,11 +87,12 @@ async function forward(
   fieldKeys: ReadonlySet<string>,
   egress: Egress,
 ): Promise<Response> {
+  const timeout = AbortSignal.timeout(route.timeoutMs);
   try {
-    const response = await egress(address, route.timeoutMs);
+    const response = await egress(address, timeout);
     return await classify(route, fieldKeys, response);
   } catch (error) {
-    return failureFor(error);
+    return failureFor(error, timeout);
   }
 }
 

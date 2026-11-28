@@ -91,7 +91,10 @@ describe('createEgress', () => {
   it('sends a new GET with only an Accept header', async () => {
     const inner = stubFetch();
     const egress = createEgress(inner, () => NOW_MS);
-    await egress(REFERENCE_UPSTREAMS.curriculum.url, 13_000);
+    await egress(
+      REFERENCE_UPSTREAMS.curriculum.url,
+      new AbortController().signal,
+    );
     const [request] = inner.mock.calls[0] ?? [];
     if (!(request instanceof Request)) throw new Error('no request sent');
     expect(request.url).toBe(REFERENCE_UPSTREAMS.curriculum.url);
@@ -108,27 +111,23 @@ describe('createEgress', () => {
     const inner = stubFetch();
     const egress = createEgress(inner, () => NOW_MS);
     await expect(
-      egress(`${TEACH_TABLE}&function=get-reference${OWNER_QUERY}`, 43_000),
+      egress(
+        `${TEACH_TABLE}&function=get-reference${OWNER_QUERY}`,
+        new AbortController().signal,
+      ),
     ).rejects.toBeInstanceOf(EgressRefusedError);
     expect(inner).not.toHaveBeenCalled();
   });
 
-  it('aborts the request when the route wait runs out', async () => {
+  it('aborts the request when the caller signal aborts', async () => {
     const timer = new AbortController();
-    const timeout = vi
-      .spyOn(AbortSignal, 'timeout')
-      .mockReturnValue(timer.signal);
-    try {
-      const inner = stubFetch();
-      const egress = createEgress(inner, () => NOW_MS);
-      await egress(REFERENCE_UPSTREAMS.faculty.url, 13_000);
-      expect(timeout).toHaveBeenCalledWith(13_000);
-      const [request] = inner.mock.calls[0] ?? [];
-      if (!(request instanceof Request)) throw new Error('no request sent');
-      timer.abort();
-      expect(request.signal.aborted).toBe(true);
-    } finally {
-      timeout.mockRestore();
-    }
+    const inner = stubFetch();
+    const egress = createEgress(inner, () => NOW_MS);
+    await egress(REFERENCE_UPSTREAMS.faculty.url, timer.signal);
+    const [request] = inner.mock.calls[0] ?? [];
+    if (!(request instanceof Request)) throw new Error('no request sent');
+    expect(request.signal.aborted).toBe(false);
+    timer.abort();
+    expect(request.signal.aborted).toBe(true);
   });
 });
