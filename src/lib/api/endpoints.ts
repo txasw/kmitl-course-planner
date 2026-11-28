@@ -1,10 +1,8 @@
-// URL builders and descriptors for every endpoint. Each descriptor pairs an
-// endpoint with the schema that validates its response, its cache ttl, and its
-// cache key. Reference endpoints are parameter free and cache under a static key.
-// The teach table endpoint takes a query, whose flags serialize to string
-// booleans, and caches under a hash of its full parameter set. The subject owner
-// reference is built by hand because its select/where/order keys carry literal
-// brackets and percent encoded JSON, which URLSearchParams would double encode.
+// Descriptors for every endpoint. Each descriptor pairs an endpoint's upstream
+// address from upstream.ts with the schema that validates its response, its cache
+// ttl, and its cache key. Reference endpoints are parameter free and cache under a
+// static key. The teach table endpoint takes a query, whose flags serialize to
+// string booleans, and caches under a hash of its full parameter set.
 
 import type { z } from 'zod';
 import {
@@ -27,9 +25,13 @@ import {
   refCacheKey,
   teachCacheKey,
 } from '../storage/keys';
-import { API_ORIGIN, REGIS_ORIGIN } from '../shell/hostTab';
 import { DEFAULT_TIMEOUT_MS } from './http';
 import { hashKey, stableParamString } from './cache';
+import {
+  REFERENCE_UPSTREAMS,
+  TEACH_TABLE_FUNCTION,
+  teachTableUpstreamUrl,
+} from './upstream';
 
 // Reference lists are small and fixed, so they keep the default budget. The teach
 // table endpoint is raised because a large category or all curricula query returns a
@@ -51,34 +53,9 @@ export interface ReferenceEndpoint<T> {
   timeoutMs: number;
 }
 
-const REGIS_API_BASE = `${REGIS_ORIGIN}/api/`;
-const TEACH_TABLE_URL = `${REGIS_API_BASE}?function=get-teach-table-show`;
-export const TEACH_TABLE_ENDPOINT = 'get-teach-table-show';
-
-function subjectOwnerUrl(): string {
-  const where = encodeURIComponent(
-    JSON.stringify({
-      TEACH_TABLE_SUBJECT_TYPE_ID: '1',
-      TEACH_TABLE_SUBJECT_OWNER_MAIN_PAGE: '1',
-    }),
-  );
-  const order = encodeURIComponent(
-    JSON.stringify({ TEACH_TABLE_SUBJECT_OWNER_NAME_MAIN_PAGE_TH: 'ASC' }),
-  );
-  return (
-    `${API_ORIGIN}/reference/?function=get-reference` +
-    '&table=TEACH_TABLE_SUBJECT_OWNER' +
-    '&select[]=TEACH_TABLE_SUBJECT_OWNER_ID' +
-    '&select[]=TEACH_TABLE_SUBJECT_OWNER_NAME_MAIN_PAGE_TH' +
-    '&select[]=TEACH_TABLE_SUBJECT_OWNER_NAME_MAIN_PAGE_EN' +
-    `&where[]=${where}` +
-    `&order[]=${order}`
-  );
-}
-
 export const facultyEndpoint: ReferenceEndpoint<RawFaculty[]> = {
-  endpoint: 'get-faculty',
-  url: `${API_ORIGIN}/faculty/?function=get-faculty`,
+  endpoint: REFERENCE_UPSTREAMS.faculty.functionName,
+  url: REFERENCE_UPSTREAMS.faculty.url,
   schema: facultyListSchema,
   ttlMs: REFERENCE_TTL_MS,
   cacheKey: refCacheKey('faculty'),
@@ -86,8 +63,8 @@ export const facultyEndpoint: ReferenceEndpoint<RawFaculty[]> = {
 };
 
 export const departmentEndpoint: ReferenceEndpoint<RawDepartment[]> = {
-  endpoint: 'get-registrar-department',
-  url: `${API_ORIGIN}/department/?function=get-registrar-department`,
+  endpoint: REFERENCE_UPSTREAMS.department.functionName,
+  url: REFERENCE_UPSTREAMS.department.url,
   schema: departmentListSchema,
   ttlMs: REFERENCE_TTL_MS,
   cacheKey: refCacheKey('department'),
@@ -95,8 +72,8 @@ export const departmentEndpoint: ReferenceEndpoint<RawDepartment[]> = {
 };
 
 export const curriculumEndpoint: ReferenceEndpoint<RawCurriculum[]> = {
-  endpoint: 'get-curriculum',
-  url: `${API_ORIGIN}/curriculum/?function=get-curriculum&LEVEL_ID=1`,
+  endpoint: REFERENCE_UPSTREAMS.curriculum.functionName,
+  url: REFERENCE_UPSTREAMS.curriculum.url,
   schema: curriculumListSchema,
   ttlMs: REFERENCE_TTL_MS,
   cacheKey: refCacheKey('curriculum'),
@@ -104,20 +81,19 @@ export const curriculumEndpoint: ReferenceEndpoint<RawCurriculum[]> = {
 };
 
 export const subjectOwnerEndpoint: ReferenceEndpoint<RawSubjectOwner[]> = {
-  endpoint: 'get-reference',
-  url: subjectOwnerUrl(),
+  endpoint: REFERENCE_UPSTREAMS.subjectOwner.functionName,
+  url: REFERENCE_UPSTREAMS.subjectOwner.url,
   schema: subjectOwnerListSchema,
   ttlMs: REFERENCE_TTL_MS,
   cacheKey: refCacheKey('subjectOwner'),
   timeoutMs: REFERENCE_TIMEOUT_MS,
 };
 
-// The current registration term lives on the regis host beside the teach table, not
-// on the reference host. It changes only at a term boundary, so it shares the
-// reference ttl. Level 1 is the bachelor level the curriculum list also uses.
+// The current registration term changes only at a term boundary, so it shares the
+// reference ttl.
 export const currentTermEndpoint: ReferenceEndpoint<RawCurrentTerm> = {
-  endpoint: 'get-year-semester-now',
-  url: `${REGIS_API_BASE}?function=get-year-semester-now&level_id=1`,
+  endpoint: REFERENCE_UPSTREAMS.currentTerm.functionName,
+  url: REFERENCE_UPSTREAMS.currentTerm.url,
   schema: currentTermSchema,
   ttlMs: REFERENCE_TTL_MS,
   cacheKey: refCacheKey('currentTerm'),
@@ -141,20 +117,16 @@ export function teachTableParams(
 }
 
 export function teachTableUrl(query: TeachTableQuery): string {
-  const url = new URL(TEACH_TABLE_URL);
-  for (const [key, value] of Object.entries(teachTableParams(query))) {
-    url.searchParams.set(key, value);
-  }
-  return url.toString();
+  return teachTableUpstreamUrl(teachTableParams(query));
 }
 
 export function teachTableCacheKey(query: TeachTableQuery): string {
-  const canonical = `${TEACH_TABLE_ENDPOINT}&${stableParamString(teachTableParams(query))}`;
+  const canonical = `${TEACH_TABLE_FUNCTION}&${stableParamString(teachTableParams(query))}`;
   return teachCacheKey(hashKey(canonical));
 }
 
 export const teachTableEndpoint = {
-  endpoint: TEACH_TABLE_ENDPOINT,
+  endpoint: TEACH_TABLE_FUNCTION,
   schema: teachTableResponseSchema,
   ttlMs: TEACH_TABLE_TTL_MS,
   timeoutMs: TEACH_TABLE_TIMEOUT_MS,
