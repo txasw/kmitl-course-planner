@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { uiStore } from '@/features/shell/uiStore';
 import { planStore } from '@/features/plans/planStore';
@@ -48,6 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   act(() => {
     uiStore.getState().close();
+    uiStore.getState().setLanguage('th');
   });
   onboardingStore.setState(initialOnboardingData());
   planStore.setState({ loaded: false });
@@ -63,12 +65,13 @@ function renderWebApp(
     send?: CoreSend;
     plans?: ReturnType<typeof fakePlanDeps>;
     installTarget?: InstallTarget | null;
+    prefs?: PrefsRepository;
   } = {},
 ): void {
   const search = fakeSearchDeps();
   render(
     <WebApp
-      prefs={noopPrefs()}
+      prefs={overrides.prefs ?? noopPrefs()}
       plans={overrides.plans ?? fakePlanDeps()}
       search={{ ...search, send: overrides.send ?? search.send }}
       onboarding={fakeOnboardingDeps()}
@@ -148,6 +151,33 @@ describe('WebApp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }));
     expect(screen.getByText('KCP Beta')).toBeInTheDocument();
     expect(screen.queryByText(/^v\d/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the language the page seeded when no choice is stored', async () => {
+    uiStore.getState().setLanguage('en');
+    const load = vi.fn(() => Promise.resolve(null));
+    renderWebApp({ prefs: { load, save: () => Promise.resolve() } });
+    await waitFor(() => {
+      expect(load).toHaveBeenCalled();
+    });
+    await act(() => Promise.resolve());
+    expect(uiStore.getState().language).toBe('en');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'KCP web version, Beta',
+    );
+  });
+
+  it('lets a stored language choice win over the page seed', async () => {
+    uiStore.getState().setLanguage('en');
+    renderWebApp({
+      prefs: {
+        load: () => Promise.resolve({ schemaVersion: 1, language: 'th' }),
+        save: () => Promise.resolve(),
+      },
+    });
+    await waitFor(() => {
+      expect(uiStore.getState().language).toBe('th');
+    });
   });
 
   it('offers the extension download and the disclaimer in the overflow menu', () => {

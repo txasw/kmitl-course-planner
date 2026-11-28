@@ -9,6 +9,8 @@ import { openIndexedDbStorage } from '@/lib/storage/indexedDbAdapter';
 import { createWriteFence } from '@/lib/storage/writeFence';
 import type { InstallRepository } from '@/lib/storage/install';
 import { installTarget } from '@/lib/web/installTarget';
+import { uiStore } from '@/features/shell/uiStore';
+import { seedLanguage } from './languageSeed';
 import { createWebSend } from './webSend';
 import { WebApp } from './WebApp';
 
@@ -19,7 +21,8 @@ import { WebApp } from './WebApp';
 // store, stamps this build in the write fence before any plan can be saved, builds the
 // repositories over the fenced store, and injects the in page send. The web app has no
 // install event, so the install record always reads as absent. It reads the user agent
-// once, so the menu offers to install the extension only where that can work.
+// once, so the menu offers to install the extension only where that can work, and starts
+// the panel in the language of the page it opened, until a stored choice says otherwise.
 const NO_INSTALL: Pick<InstallRepository, 'load'> = {
   load: () => Promise.resolve(null),
 };
@@ -50,6 +53,7 @@ async function boot(): Promise<void> {
   // Chromium alone offers the client hints, which the DOM typings leave out.
   const userAgentData: unknown = Reflect.get(navigator, 'userAgentData');
 
+  uiStore.getState().setLanguage(seedLanguage(document.documentElement.lang));
   createRoot(container).render(
     <WebApp
       prefs={createPrefsRepository(adapter)}
