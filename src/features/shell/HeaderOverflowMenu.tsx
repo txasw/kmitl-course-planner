@@ -14,12 +14,16 @@
 // reads it as a phrase.
 // Under the language group a plain menuitem reopens the product tour (ADR-0074) from its
 // first step. From the export page it returns to editing first, since the tour points at
-// the edit workspace. A debug build adds one more plain menu item after it, the entry to
-// its diagnostics drawer, from the debug menu slot; production leaves the slot empty.
+// the edit workspace. A chrome that gives a menu link adds it next as a menuitem link that
+// opens a new tab, such as the web app's link to the extension download. A debug build
+// adds one more plain menu item after them, the entry to its diagnostics drawer, from the
+// debug menu slot; production leaves the slot empty. A chrome that gives a menu note
+// shows it under the menu at every width, outside the menu role like the badge line, and
+// the popover keeps within the screen width, so a long note wraps rather than overflows.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useStore } from 'zustand';
-import { Check, Compass, MoreHorizontal } from 'lucide-react';
+import { Check, Compass, ExternalLink, MoreHorizontal } from 'lucide-react';
 import { useInteractions } from '@floating-ui/react';
 import { usePanelDismiss } from './usePanelDismiss';
 import { LanguageFlag } from '@/components/LanguageFlag';
@@ -49,7 +53,7 @@ type OpenFocus = 'first' | 'last';
 
 export function HeaderOverflowMenu() {
   const { t } = useTranslation();
-  const { badge } = useShellChrome();
+  const { badge, menuLink, menuNote } = useShellChrome();
   const language = useStore(uiStore, (state) => state.language);
   const setLanguage = useStore(uiStore, (state) => state.setLanguage);
   const slotItem = useStore(debugMenuStore, (state) => state.item);
@@ -58,7 +62,7 @@ export function HeaderOverflowMenu() {
   const open = openFocus !== null;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const itemRefs = useRef<(HTMLElement | null)[]>([]);
   const menuId = useId();
   const groupLabelId = useId();
 
@@ -175,7 +179,7 @@ export function HeaderOverflowMenu() {
           ref={setFloating}
           style={floatingStyles}
           {...getFloatingProps({ onKeyDown: handleMenuKeyDown })}
-          className="z-popover min-w-44 rounded-kcp border border-border bg-surface p-1 text-sm shadow-kcp"
+          className="z-popover max-w-[min(18rem,calc(100vw-2rem))] min-w-44 rounded-kcp border border-border bg-surface p-1 text-sm break-words shadow-kcp"
         >
           <div id={menuId} role="menu" aria-label={t('header.more')}>
             <div role="group" aria-labelledby={groupLabelId}>
@@ -241,10 +245,35 @@ export function HeaderOverflowMenu() {
               />
               <span className="min-w-0 break-words">{t('tour.menu')}</span>
             </button>
+            {menuLink === null ? null : (
+              <a
+                ref={(node) => {
+                  itemRefs.current[LOCALES.length + 1] = node;
+                }}
+                href={menuLink.href[language]}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                tabIndex={-1}
+                aria-label={`${t(menuLink.label)} ${t('block.opensNewTab')}`}
+                onClick={closeToTrigger}
+                className={`flex w-full items-center gap-2 rounded-kcp px-2 py-1.5 text-left text-ink hover:bg-surface-alt ${TARGET_SIZE} ${FOCUS_RING}`}
+              >
+                <ExternalLink
+                  size={16}
+                  strokeWidth={2}
+                  aria-hidden
+                  className="shrink-0 text-ink-soft"
+                />
+                <span className="min-w-0 break-words">{t(menuLink.label)}</span>
+              </a>
+            )}
             {debugItem === null ? null : (
               <button
                 ref={(node) => {
-                  itemRefs.current[LOCALES.length + 1] = node;
+                  itemRefs.current[
+                    LOCALES.length + (menuLink === null ? 1 : 2)
+                  ] = node;
                 }}
                 type="button"
                 role="menuitem"
@@ -267,6 +296,11 @@ export function HeaderOverflowMenu() {
               <span className="sr-only">
                 {fillTemplate(t(badge.phrase), badge.values)}
               </span>
+            </p>
+          )}
+          {menuNote === null ? null : (
+            <p className="mx-1 mt-1 border-t border-border px-1 pt-1.5 pb-0.5 text-2xs text-ink-soft">
+              {t(menuNote)}
             </p>
           )}
         </div>

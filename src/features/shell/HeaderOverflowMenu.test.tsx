@@ -270,3 +270,104 @@ describe('HeaderOverflowMenu', () => {
     expect(uiStore.getState().isOpen).toBe(false);
   });
 });
+
+describe('HeaderOverflowMenu with a menu link and a note from the chrome', () => {
+  const LINK_LABEL = 'English';
+  const NOTE = 'KCP: ตัววางแผนตารางเรียน สจล.';
+
+  function renderWithLink(): void {
+    render(
+      <ShellChromeContext.Provider
+        value={{
+          ...versionBadgeChrome('1.5.0'),
+          menuLink: {
+            label: 'language.en',
+            href: { th: '/#download', en: '/en/#download' },
+          },
+          menuNote: 'app.title',
+        }}
+      >
+        <HeaderOverflowMenu />
+      </ShellChromeContext.Provider>,
+    );
+    const english = uiStore.getState().language === 'en';
+    fireEvent.click(
+      screen.getByRole('button', { name: english ? 'More options' : MORE }),
+    );
+  }
+
+  function link(): HTMLElement {
+    return screen.getByRole('menuitem', {
+      name: `${LINK_LABEL} (เปิดในแท็บใหม่)`,
+    });
+  }
+
+  it('offers the link after the tour item, opened in a new tab', () => {
+    renderWithLink();
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items).toEqual([tourItem(), link()]);
+    expect(link().tagName).toBe('A');
+    expect(link()).toHaveAttribute('href', '/#download');
+    expect(link()).toHaveAttribute('target', '_blank');
+    expect(link()).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link()).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('points the link at the address for the panel language', () => {
+    act(() => {
+      uiStore.getState().setLanguage('en');
+    });
+    renderWithLink();
+    expect(
+      screen.getByRole('menuitem', { name: 'English (opens in a new tab)' }),
+    ).toHaveAttribute('href', '/en/#download');
+  });
+
+  it('reaches the link with the arrow keys and ends there', () => {
+    renderWithLink();
+    fireEvent.keyDown(tourItem(), { key: 'ArrowDown' });
+    expect(link()).toHaveFocus();
+    fireEvent.keyDown(link(), { key: 'ArrowDown' });
+    expect(item('ไทย')).toHaveFocus();
+    fireEvent.keyDown(item('ไทย'), { key: 'End' });
+    expect(link()).toHaveFocus();
+  });
+
+  it('closes to the trigger when the link is chosen', () => {
+    renderWithLink();
+    fireEvent.click(link());
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('shows the note at every width, last, outside the menu', () => {
+    renderWithLink();
+    const note = screen.getByText(NOTE);
+    expect(note.tagName).toBe('P');
+    expect(note).not.toHaveClass('sm:hidden');
+    expect(note).not.toHaveAttribute('aria-hidden');
+    expect(note.parentElement?.lastElementChild).toBe(note);
+    expect(screen.getByRole('menu').contains(note)).toBe(false);
+    expect(screen.getByText('KCP v1.5.0').parentElement).toHaveClass(
+      'sm:hidden',
+    );
+  });
+
+  it('keeps the popover within the screen width so a long note wraps', () => {
+    renderWithLink();
+    const popover = screen.getByText(NOTE).parentElement;
+    expect(popover).toHaveClass(
+      'max-w-[min(18rem,calc(100vw-2rem))]',
+      'break-words',
+    );
+  });
+
+  it('renders no link and no note when the chrome gives none', () => {
+    render(<HeaderOverflowMenu />);
+    fireEvent.click(trigger());
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toEqual([
+      tourItem(),
+    ]);
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+});
