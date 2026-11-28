@@ -3,13 +3,19 @@
 // header or from another site, and a query the contract refuses. The owner's kill
 // switch then stops every call when it is off. A fresh edge copy is served as it was
 // stored; past that point every request is a miss. In cache only mode a miss answers
-// busy, a failure remembered for the search answers unavailable, and a miss must fit
-// the per client limit, then the location budget, then the per search limit. A miss
-// over the per search limit reads the cache at growing intervals for the copy another
-// request is fetching, until the route's upstream timeout, and then answers busy. Only
-// a miss that passes all of this reaches the upstream.
+// busy, an open breaker and a failure remembered for the search answer unavailable,
+// and a miss must fit the per client limit, then the location budget, then the per
+// search limit. A miss over the per search limit reads the cache at growing intervals
+// for the copy another request is fetching, until the route's upstream timeout, and
+// then answers busy. Only a miss that passes all of this reaches the upstream.
 
 import { CLIENT_HEADER, CLIENT_ID } from '../src/lib/api/proxyContract';
+import {
+  breakerOpenSeconds,
+  countFailure,
+  FAILURE_OPEN_SECONDS,
+  openBreaker,
+} from './breaker';
 import {
   cacheKeyOf,
   freshEntry,
@@ -74,6 +80,36 @@ function isOwnClient(headers: Headers): boolean {
   );
 }
 
+// A failure feeds the count only while no failure is remembered for its search, so
+// one search counts at most once in each 15 second window and the client's own
+// retries never count. The negative entry may have been written by another request
+// while this one waited on the upstream, so it is read again here.
+async function rememberFailure(
+  outcome: Extract<Outcome, { kind: 'failure' }>,
+  cacheKey: string,
+  deps: HandlerDeps,
+  context: RequestContext,
+): Promise<void> {
+  const negativeKey = negativeKeyOf(cacheKey);
+  if (
+    outcome.counts &&
+    !(await hasFreshEntry(context.cache, negativeKey, deps.now())) &&
+    (await countFailure(context.env))
+  ) {
+    await openBreaker(context.cache, FAILURE_OPEN_SECONDS, deps.now());
+  }
+  if (outcome.openSeconds !== null) {
+    await openBreaker(context.cache, outcome.openSeconds, deps.now());
+  }
+  await storeEntry(
+    context.cache,
+    negativeKey,
+    null,
+    NEGATIVE_TTL_SECONDS,
+    deps.now(),
+  );
+}
+
 // A copy is kept after the answer is sent, under the runtime's wait for late work. A
 // failure is remembered before the answer is sent, so the client's own retries of a
 // 502 already meet it.
@@ -102,13 +138,7 @@ async function settle(
     case 'answer':
       return outcome.response;
     case 'failure':
-      await storeEntry(
-        context.cache,
-        negativeKeyOf(cacheKey),
-        null,
-        NEGATIVE_TTL_SECONDS,
-        deps.now(),
-      );
+      await rememberFailure(outcome, cacheKey, deps, context);
       return outcome.response;
   }
 }
@@ -165,6 +195,10 @@ export function createHandler(
     if (mode === 'cache-only') {
       return busy(LIMIT_RETRY_AFTER_SECONDS);
     }
+    const openSeconds = await breakerOpenSeconds(cache, deps.now());
+    if (openSeconds !== null) {
+      return unavailable(openSeconds);
+    }
     if (await hasFreshEntry(cache, negativeKeyOf(cacheKey), deps.now())) {
       return unavailable(NEGATIVE_TTL_SECONDS);
     }
@@ -182,6 +216,7 @@ export function createHandler(
       upstream.fieldKeys,
       deps.egress,
       request.signal,
+      deps.now,
     );
     return settle(outcome, route, cacheKey, deps, context);
   };

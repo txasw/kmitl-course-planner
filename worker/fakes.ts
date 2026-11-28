@@ -71,7 +71,7 @@ export class FakeRateLimit implements RateLimit {
   }
 }
 
-/** The /api environment with the three bindings at their configured limits. */
+/** The /api environment with the four bindings at their configured limits. */
 export function fakeApiEnv(
   now: () => number,
   mode?: string,
@@ -79,11 +79,13 @@ export function fakeApiEnv(
   UPSTREAM_CLIENT: FakeRateLimit;
   UPSTREAM_BUDGET: FakeRateLimit;
   UPSTREAM_KEY: FakeRateLimit;
+  UPSTREAM_FAILURES: FakeRateLimit;
 } {
   return {
     UPSTREAM_CLIENT: new FakeRateLimit(40, 60, now),
     UPSTREAM_BUDGET: new FakeRateLimit(120, 60, now),
     UPSTREAM_KEY: new FakeRateLimit(2, 10, now),
+    UPSTREAM_FAILURES: new FakeRateLimit(10, 60, now),
     CLIENT_KEY_SALT: 'test-salt',
     ...(mode === undefined ? {} : { UPSTREAM_MODE: mode }),
   };

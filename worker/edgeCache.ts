@@ -1,9 +1,10 @@
 // The copies the Worker keeps in the Cloudflare cache of the data centre that served
 // the request. A course copy holds the original upstream bytes for its route's time to
-// live, and a negative entry remembers an upstream failure for one search for 15
-// seconds. Keys are built from the route path and the checked parameters, never from
-// the request address, under a version segment that changes when the contract or the
-// meaning of a check does. Each entry records when it was written, and an entry past its time to
+// live; a negative entry remembers an upstream failure for one search for 15 seconds;
+// and the breaker entry holds the upstream closed for every search for a while. Keys
+// are built from the route path and the checked parameters, never from the request
+// address, under a version segment that changes when the contract or the meaning of a
+// check does. Each entry records when it was written, and an entry past its time to
 // live is not served even if the cache still holds it. The served copy carries the API
 // headers only: no age or fill time, which on a cache shared between visitors would
 // tell one visitor that someone else made the same search.
@@ -38,6 +39,8 @@ function maxAgeOf(response: Response): number | null {
   );
   return match === null ? null : Number(match[1]);
 }
+
+export const BREAKER_KEY = `${KEY_BASE}/breaker`;
 
 /** Write an entry that the Worker treats as fresh for the given seconds. */
 export function storeEntry(

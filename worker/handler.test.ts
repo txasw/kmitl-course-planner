@@ -350,13 +350,26 @@ describe('the answer to any other upstream outcome', () => {
     expect(await errorOf(response)).toEqual({ error: 'unavailable' });
   });
 
-  it('answers an upstream 429 with a 429 the client waits on', async () => {
-    const { handler } = setup(() => new Response('', { status: 429 }));
-    const response = await handler(apiRequest('/api/ref/faculty'));
-    expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('15');
-    expect(await errorOf(response)).toEqual({ error: 'unavailable' });
-  });
+  it.each([
+    [null, '60'],
+    ['120', '120'],
+    ['3600', '300'],
+  ])(
+    'answers an upstream 429 asking for %s seconds with a %s second wait',
+    async (asked, wait) => {
+      const { handler } = setup(
+        () =>
+          new Response('', {
+            status: 429,
+            headers: asked === null ? {} : { 'Retry-After': asked },
+          }),
+      );
+      const response = await handler(apiRequest('/api/ref/faculty'));
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe(wait);
+      expect(await errorOf(response)).toEqual({ error: 'unavailable' });
+    },
+  );
 
   // These stubs behave as fetch does on abort: the call rejects, or the body stream
   // errors, with the signal's reason. The route wait is shortened to a real one
