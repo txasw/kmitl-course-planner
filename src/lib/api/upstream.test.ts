@@ -94,7 +94,7 @@ describe('teachTableUpstreamUrl', () => {
   it('never lets a key named function replace the teach table function', () => {
     const address = teachTableUpstreamUrl({
       ...OWNER_PARAMS,
-      function: 'regis-pre-regis',
+      function: 'get-reference',
     });
     expect(new URL(address).searchParams.getAll('function')).toEqual([
       TEACH_TABLE_FUNCTION,
