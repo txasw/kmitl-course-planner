@@ -50,7 +50,7 @@ function packageOf(path) {
  * @param {string} id the bundler's module id
  * @param {string} root the project root
  */
-export function forbiddenReason(id, root) {
+function forbiddenReason(id, root) {
   const path = normalize(id);
   if (FORBIDDEN_SPECIFIER.test(path)) {
     return `${path} is an extension framework module`;

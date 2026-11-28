@@ -7,6 +7,5 @@ export interface WebGraph {
   files: readonly { fileName: string; text: string }[];
 }
 
-export function forbiddenReason(id: string, root: string): string | null;
 export function checkWebGraph(graph: WebGraph): string[];
 export function webGuard(options: { root: string }): Plugin;
