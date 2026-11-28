@@ -31,6 +31,7 @@ function renderFrame(active = true) {
           active={active}
           nodeRef={nodeRef}
           className="page-frame"
+          notices={<p>root notice</p>}
         >
           <p>hosted layer</p>
         </PanelFrame>
@@ -71,6 +72,17 @@ describe('PanelFrame', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(nodeRef.current).toHaveClass('page-frame');
     expect(nodeRef.current).toContainElement(screen.getByText('hosted layer'));
+  });
+
+  it('shows the root notices under the header, ahead of the body', () => {
+    renderFrame();
+    const notice = screen.getByText('root notice');
+    const title = document.getElementById('frame-title');
+    if (title === null) throw new Error('the header title is not rendered');
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(title, notice)).toBe(true);
+    expect(follows(notice, screen.getByRole('main'))).toBe(true);
   });
 
   it('carries the panel language on its node', () => {

@@ -54,6 +54,11 @@ interface PanelFrameProps {
    * as the extension's debug crash probe, which the shared frame never imports.
    */
   boundaryProbe?: ReactNode;
+  /**
+   * Strips the root shows under the header, after the save and quarantine notices,
+   * such as the web app's own notices, which the shared frame never imports.
+   */
+  notices?: ReactNode;
   /** Layers that render above the panel body inside the panel node. */
   children?: ReactNode;
 }
@@ -65,6 +70,7 @@ export function PanelFrame({
   className,
   nodeAttributes,
   boundaryProbe,
+  notices,
   children,
 }: PanelFrameProps) {
   const { t, language } = useTranslation();
@@ -100,6 +106,7 @@ export function PanelFrame({
         <Header titleId={titleId} />
         <SaveIndicator />
         <QuarantineCard />
+        {notices}
         {/* The boundary wraps the panel body, not the whole panel, so a render error
             in the search, catalog, or planner shows the recovery card while the
             header keeps its controls, the close control when the chrome gives one,
