@@ -274,6 +274,8 @@ export default tseslint.config(
       '.wxt/**',
       '.output/**',
       '.wrangler/**',
+      // The built web app, which pnpm site:app writes and git ignores.
+      'site/app/**',
       'coverage/**',
       'node_modules/**',
       // A minified stand in for the host's app script, which the host check tests read

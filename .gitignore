@@ -11,6 +11,7 @@ node_modules/
 .output/
 .wxt/
 .wrangler/
+site/app/
 dist/
 stats.html
 web-ext-artifacts/

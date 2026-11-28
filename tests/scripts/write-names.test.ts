@@ -6,8 +6,9 @@ import { WRITE_NAMES } from '../../scripts/write-names.mjs';
 // KCP never registers on the student's behalf, so no source file, no Worker file, and no
 // built bundle names the host's registration writes or the methods and dialogs that lead
 // to them. KCP code never needs these names, so any match is a defect, in the style of
-// the debug canary check. The built bundles are scanned when a build is present. The
-// list is shared with the web build guard, which checks the same names in what it emits.
+// the debug canary check. The built bundles, the web app's among them, are scanned when
+// a build is present. The list is shared with the web build guard, which checks the same
+// names in what it emits.
 
 const SCANNED = /\.(ts|tsx|js|mjs|json|html)$/;
 
@@ -37,7 +38,7 @@ describe('the registration write name scan', () => {
     },
   );
 
-  it.each(['.output/chrome-mv3', '.output/firefox-mv3'])(
+  it.each(['.output/chrome-mv3', '.output/firefox-mv3', 'site/app'])(
     'finds no write name in the %s bundle when built',
     (dir) => {
       expect(matchesIn(dir)).toEqual([]);
