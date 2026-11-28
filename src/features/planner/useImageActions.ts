@@ -133,26 +133,36 @@ export function useImageActions(
     heldRef.current = { file, node, observer };
   };
 
-  // Capture the poster, hand the image to its destination, and toast the outcome. A null
-  // success message leaves the success toast to the destination.
+  // Toast the outcome of an image action once its work settles. A null success message
+  // leaves the success toast to the destination.
+  const report = (
+    work: Promise<unknown>,
+    successMessage: string | null,
+    failureMessage: string,
+  ): Promise<void> =>
+    work.then(
+      () => {
+        if (successMessage !== null) {
+          toastStore.getState().show('success', successMessage);
+        }
+      },
+      () => {
+        toastStore.getState().show('error', failureMessage);
+      },
+    );
+
+  // Capture the poster, hand the image to its destination, and toast the outcome.
   const capture = (
     node: HTMLDivElement,
     deliver: (blob: Blob, node: HTMLDivElement) => Promise<void> | void,
     successMessage: string | null,
     failureMessage: string,
   ): Promise<void> =>
-    capturePng(node, pixelRatio)
-      .then((blob) => deliver(blob, node))
-      .then(
-        () => {
-          if (successMessage !== null) {
-            toastStore.getState().show('success', successMessage);
-          }
-        },
-        () => {
-          toastStore.getState().show('error', failureMessage);
-        },
-      );
+    report(
+      capturePng(node, pixelRatio).then((blob) => deliver(blob, node)),
+      successMessage,
+      failureMessage,
+    );
 
   // Run a capture as the named action, holding the toolbar busy until its outcome is known.
   const runCapture = (
@@ -231,13 +241,10 @@ export function useImageActions(
         return;
       }
       run('copyImage', () =>
-        writeImage(capturePng(node, pixelRatio)).then(
-          () => {
-            toastStore.getState().show('success', t('preview.imageCopied'));
-          },
-          () => {
-            toastStore.getState().show('error', t('preview.exportFailed'));
-          },
+        report(
+          writeImage(capturePng(node, pixelRatio)),
+          t('preview.imageCopied'),
+          t('preview.exportFailed'),
         ),
       );
     },
