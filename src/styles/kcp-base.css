@@ -1,8 +1,7 @@
 /* The base sheet every Tailwind entry shares: the theme, the KMITL design tokens, the
    text base, the custom utilities, and the component rules. It carries no Tailwind
    import and no source scan, so each entry imports Tailwind with its own scan first
-   and then this sheet, and the tokens and rules never fork between entries
-   (ADR-0080). */
+   and then this sheet, and the tokens and rules never fork between entries. */
 
 /* Spacing is pinned to pixels so the layout does not rescale with the host page
    root font size, and the font stack carries Thai support. Tailwind v4 emits the
