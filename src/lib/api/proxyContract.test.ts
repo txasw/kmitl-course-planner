@@ -180,6 +180,18 @@ describe('parseTeachTableQuery', () => {
     ).toEqual(query);
   });
 
+  it('refuses a prototype key, once or repeated, and a doubled question mark', () => {
+    const base = search(OWNER_SEARCH);
+    const query = { ok: false, field: 'query' };
+    expect(parseTeachTableQuery(`${base}&__proto__=x`, NOW)).toEqual(query);
+    expect(
+      parseTeachTableQuery(`${base}&__proto__=x&__proto__=y`, NOW),
+    ).toEqual(query);
+    expect(parseTeachTableQuery(`${base}&constructor=x`, NOW)).toEqual(query);
+    expect(parseTeachTableQuery(`?${base}`, NOW)).toEqual(query);
+    expect(parseTeachTableQuery(base.slice(1), NOW).ok).toBe(true);
+  });
+
   it('refuses an empty value, an overlong query, and a missing or unknown mode', () => {
     expect(
       parseTeachTableQuery(
