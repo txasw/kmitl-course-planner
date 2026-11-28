@@ -5,9 +5,9 @@
 
 /* Spacing is pinned to pixels so the layout does not rescale with the host page
    root font size, and the font stack carries Thai support. Tailwind v4 emits the
-   @theme variables below under the ":root, :host" selector, and WXT rewrites
-   ":root" to ":host" as it injects this sheet, so they resolve inside the closed
-   shadow root without a separate transform. */
+   @theme variables below under the ":root, :host" selector. In the extension WXT
+   rewrites ":root" to ":host" as it injects the content script sheet, so they
+   resolve inside its closed shadow root without a separate transform. */
 @theme {
   --spacing: 4px;
   --font-sans:
@@ -94,7 +94,7 @@
 }
 
 /* KMITL design tokens per the brief, declared on the shadow host so every
-   descendant in the closed shadow tree can read them, and so the @theme
+   descendant in the shadow tree can read them, and so the @theme
    mappings above dereference them on the same node. */
 :host {
   /* The brand orange is kept exactly, verified in ADR-0016, for accents that meet the
@@ -281,7 +281,7 @@
   --kcp-focus-offset: 2px;
 }
 
-/* The text base. WXT resets the shadow host with all: initial !important, which
+/* The text base. The extension's WXT host resets with all: initial !important, which
    clears every property on :host except the custom properties above, so the base
    is declared on the React root element that every panel surface inherits from.
    The shadow root holds only the style sheet and a plain container around that
@@ -408,7 +408,7 @@
 
 /* Selected text inside the panel uses the brand soft wash with ink text, a pair
    the token contrast suite proves clears the 4.5:1 text bar. It is scoped to the
-   closed shadow root, so it never changes selection on the host page. Firefox
+   shadow root, so it never changes selection on the host page. Firefox
    before the standard ::selection needs its own -moz rule, and the two cannot
    share one selector list because an unknown pseudo-element voids the whole list. */
 ::selection {
