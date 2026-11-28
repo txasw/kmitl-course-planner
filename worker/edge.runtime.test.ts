@@ -69,6 +69,27 @@ function gate(): { opened: Promise<void>; open: () => void } {
   return { opened, open };
 }
 
+/**
+ * A promise that resolves once the given number of upstream fetches have started, so a
+ * test sends its next request only after the earlier ones passed every limit.
+ */
+function arrivals(count: number): { arrive: () => void; all: Promise<void> } {
+  let arrived = 0;
+  let done = (): void => undefined;
+  const all = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  return {
+    all,
+    arrive: () => {
+      arrived += 1;
+      if (arrived === count) {
+        done();
+      }
+    },
+  };
+}
+
 type Upstream = (request: Request) => Promise<Response>;
 
 /** The handler over a stub upstream, with the runtime's cache and bindings. */
@@ -143,9 +164,11 @@ describe('the Worker in workerd', () => {
   it('lets a miss over the per search limit read the copy another request keeps', async () => {
     await earlyInWindow(10, 3000);
     const held = gate();
+    const leaders = arrivals(2);
     const waits: number[] = [];
     const { run, sent } = runtimeHandler(
       async () => {
+        leaders.arrive();
         await held.opened;
         return new Response('[]');
       },
@@ -160,7 +183,7 @@ describe('the Worker in workerd', () => {
     const path = `/api/teach-table?${searchQuery('90649000')}`;
     const fetching = [run(apiRequest(path)), run(apiRequest(path))];
     // The two misses within the limit have reached the upstream before the third.
-    await pause(20);
+    await leaders.all;
     const follower = await run(apiRequest(path));
     expect(follower.status).toBe(200);
     expect(await follower.text()).toBe('[]');
@@ -172,9 +195,11 @@ describe('the Worker in workerd', () => {
   it('answers busy to a follower whose wait passes the route timeout', async () => {
     await earlyInWindow(10, 3000);
     const held = gate();
+    const leaders = arrivals(2);
     const waits: number[] = [];
     const { run, sent } = runtimeHandler(
       async () => {
+        leaders.arrive();
         await held.opened;
         return new Response('[]');
       },
@@ -185,7 +210,7 @@ describe('the Worker in workerd', () => {
     );
     const path = `/api/teach-table?${searchQuery('90649001')}`;
     const fetching = [run(apiRequest(path)), run(apiRequest(path))];
-    await pause(20);
+    await leaders.all;
     const follower = await run(apiRequest(path));
     expect(follower.status).toBe(429);
     expect(follower.headers.get('Retry-After')).toBe('10');
