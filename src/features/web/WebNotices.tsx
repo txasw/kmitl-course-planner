@@ -12,7 +12,7 @@ import { onboardingStore } from '@/features/onboarding/onboardingStore';
 import { focusFirst } from '@/features/shell/restoreFocus';
 import { uiStore } from '@/features/shell/uiStore';
 import { activeElementWithin, rootOf } from '@/features/shell/useFocusTrap';
-import { TOUR_VERSION } from '@/lib/onboarding/tour';
+import { tourDue } from '@/lib/onboarding/tour';
 import type { InstallTarget } from '@/lib/web/installTarget';
 import { FirstVisitNotice } from './FirstVisitNotice';
 import type { NoticeRepository } from './noticeRecord';
@@ -72,14 +72,13 @@ function useFirstVisit(notices: NoticeRepository) {
 function usePanelQuiet(): boolean {
   const editing = useStore(uiStore, (state) => state.viewMode === 'edit');
   const tourOpen = useStore(onboardingStore, (state) => state.tourOpen);
-  const tourDue = useStore(
+  const tourPending = useStore(
     onboardingStore,
     (state) =>
       !state.loaded ||
-      (!state.tourStarted &&
-        (state.record.tourSeen?.version ?? 0) < TOUR_VERSION),
+      (!state.tourStarted && tourDue(state.record.tourSeen?.version)),
   );
-  return editing && !tourOpen && !tourDue;
+  return editing && !tourOpen && !tourPending;
 }
 
 export function WebNotices({
