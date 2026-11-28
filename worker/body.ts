@@ -1,0 +1,91 @@
+// Reading and checking an upstream body. A body is read under a byte cap: a declared
+// length over the cap is refused before any byte is read, and otherwise the stream is
+// counted chunk by chunk and cancelled as soon as it passes the cap, so an oversized or
+// endless body never fills the isolate's memory. The teach table body is then checked
+// by its bytes alone, never decoded, because the Workers Free CPU limit cannot parse a
+// payload of megabytes; the browser validates it in full. A reference body is small and
+// is parsed and checked with the shared schema the extension uses.
+
+import type { Route } from './routes';
+
+const BYTE_ORDER_MARK = [0xef, 0xbb, 0xbf];
+const OPEN_BRACKET = 0x5b;
+const CLOSE_BRACKET = 0x5d;
+const WHITESPACE: ReadonlySet<number> = new Set([0x20, 0x09, 0x0a, 0x0d]);
+
+/** The body bytes, or null when the body is over the cap. */
+export async function readCapped(
+  response: Response,
+  capBytes: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const declared = response.headers.get('Content-Length');
+  if (declared !== null && Number(declared) > capBytes) {
+    await response.body?.cancel();
+    return null;
+  }
+  if (response.body === null) {
+    return new Uint8Array(0);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > capBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+function startsWithByteOrderMark(bytes: Uint8Array): boolean {
+  return BYTE_ORDER_MARK.every((byte, index) => bytes[index] === byte);
+}
+
+/**
+ * Whether the bytes look like one JSON array: after an optional byte order mark and
+ * whitespace the first byte is an opening bracket, and the last byte that is not
+ * whitespace is a closing bracket.
+ */
+export function looksLikeJsonArray(bytes: Uint8Array): boolean {
+  let start = startsWithByteOrderMark(bytes) ? BYTE_ORDER_MARK.length : 0;
+  while (start < bytes.length && WHITESPACE.has(bytes[start] ?? 0)) {
+    start += 1;
+  }
+  let end = bytes.length - 1;
+  while (end > start && WHITESPACE.has(bytes[end] ?? 0)) {
+    end -= 1;
+  }
+  return (
+    end > start && bytes[start] === OPEN_BRACKET && bytes[end] === CLOSE_BRACKET
+  );
+}
+
+/** The JSON value of a body, or undefined when it is not JSON. */
+export function parsedJson(bytes: Uint8Array): unknown {
+  try {
+    // The decoder drops a leading byte order mark, as the browser's text reader does.
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether an upstream 200 body may be served on its route. */
+export function passesCheck(route: Route, bytes: Uint8Array): boolean {
+  return route.kind === 'teachTable'
+    ? looksLikeJsonArray(bytes)
+    : route.schema.safeParse(parsedJson(bytes)).success;
+}
