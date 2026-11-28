@@ -1,25 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { WRITE_NAMES } from '../../scripts/write-names.mjs';
 
 // KCP never registers on the student's behalf, so no source file, no Worker file, and no
 // built bundle names the host's registration writes or the methods and dialogs that lead
 // to them. KCP code never needs these names, so any match is a defect, in the style of
-// the debug canary check. The built bundles are scanned when a build is present.
-
-const WRITE_NAMES = [
-  'regis-pre-regis',
-  'regis-add',
-  'regis-change',
-  'regis-withdraw',
-  'regis-maintain-and-drop',
-  'cancel-queue',
-  'function=regis',
-  'regisPreRegis',
-  'submit_2',
-  'confirm_pre_regis_dialog',
-  'confirm_regis_dialog',
-];
+// the debug canary check. The built bundles are scanned when a build is present. The
+// list is shared with the web build guard, which checks the same names in what it emits.
 
 const SCANNED = /\.(ts|tsx|js|mjs|json|html)$/;
 
