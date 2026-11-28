@@ -201,6 +201,56 @@ describe('a miss over the per search limit', () => {
   });
 });
 
+describe('a miss waiting on a fetch that fails', () => {
+  /** Two misses that reach the upstream and a third that waits for their copy. */
+  async function follow(answer: () => Response) {
+    const held = gate();
+    const recording = recordingFetch(async () => {
+      await held.opened;
+      return answer();
+    });
+    const fetching: Promise<Response>[] = [];
+    // On its first wait the follower lets both upstream fetches fail and answer.
+    const harness = createHarness(recording.fetch, {
+      onWait: async () => {
+        if (harness.waits.length === 1) {
+          held.open();
+          await Promise.all(fetching);
+        }
+      },
+    });
+    const path = searchPath(0);
+    fetching.push(
+      harness.handler(apiRequest(path)),
+      harness.handler(apiRequest(path)),
+    );
+    const follower = await harness.handler(apiRequest(path));
+    return { follower, waits: harness.waits, sent: recording.sent };
+  }
+
+  it('answers unavailable at its next read once the failure is remembered', async () => {
+    const { follower, waits, sent } = await follow(
+      () => new Response('', { status: 500 }),
+    );
+    expect(follower.status).toBe(429);
+    expect(follower.headers.get('Retry-After')).toBe('15');
+    expect(await bodyOf(follower)).toEqual({ error: 'unavailable' });
+    expect(waits).toEqual([300]);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('answers the breaker wait once an upstream 429 has opened it', async () => {
+    const { follower, waits } = await follow(
+      () =>
+        new Response('', { status: 429, headers: { 'Retry-After': '120' } }),
+    );
+    expect(follower.status).toBe(429);
+    expect(follower.headers.get('Retry-After')).toBe('120');
+    expect(await bodyOf(follower)).toEqual({ error: 'unavailable' });
+    expect(waits).toEqual([300]);
+  });
+});
+
 describe('the breaker', () => {
   it.each([
     ['a 429', 429, '120', 429],
