@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createTranslator, type Locale } from '@/lib/i18n/t';
 import { templateTokens } from '@/lib/i18n/template';
-import { EXTENSION_DOWNLOAD, webChrome } from './webChrome';
+import { EXTENSION_DOWNLOAD } from '@/features/web/extensionDownload';
+import { webChrome } from './webChrome';
 
 const LOCALES: readonly Locale[] = ['th', 'en'];
 

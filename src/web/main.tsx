@@ -12,6 +12,7 @@ import { installTarget } from '@/lib/web/installTarget';
 import { uiStore } from '@/features/shell/uiStore';
 import { reloadPage } from '@/features/shell/hostLocation';
 import { staleTabStore } from '@/features/web/staleTabStore';
+import { createNoticeRepository } from '@/features/web/noticeRecord';
 import { seedLanguage } from './languageSeed';
 import { createWebSend } from './webSend';
 import { WebApp } from './WebApp';
@@ -75,6 +76,7 @@ async function boot(): Promise<void> {
         userAgentData,
       })}
       reload={reloadPage}
+      notices={createNoticeRepository(adapter)}
     />,
   );
 }

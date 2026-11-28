@@ -85,6 +85,13 @@ export const HOST_CHECK_KEY = 'kcp:hostcheck';
  */
 export const WEB_BUILD_KEY = 'kcp:web:build';
 
+/**
+ * Web app notice record: when the student closed the first visit notice, so it never
+ * shows again. It is kept apart from the onboarding record, whose schema the extension
+ * shares, so the extension's record never changes. The extension never uses it.
+ */
+export const WEB_NOTICE_KEY = 'kcp:web:notice';
+
 /** Key under which a corrupt root blob is preserved for later export. */
 export function quarantineKey(timestamp: string): string {
   return `kcp:quarantine:${timestamp}`;
