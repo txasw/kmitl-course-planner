@@ -7,7 +7,9 @@
 // and a miss must fit the per client limit, then the location budget, then the per
 // search limit. A miss over the per search limit reads the cache at growing intervals
 // for the copy another request is fetching, until the route's upstream timeout, and
-// then answers busy. Only a miss that passes all of this reaches the upstream.
+// then answers busy; it stops early with unavailable once that request has opened the
+// breaker or remembered a failure for the search. Only a miss that passes all of this
+// reaches the upstream.
 
 import { CLIENT_HEADER, CLIENT_ID } from '../src/lib/api/proxyContract';
 import {
@@ -143,9 +145,27 @@ async function settle(
   }
 }
 
+// The unavailable answer of a miss while the breaker is open or a failure is
+// remembered for its search, or null when neither holds.
+async function knownFailure(
+  cache: EdgeCache,
+  cacheKey: string,
+  nowMs: number,
+): Promise<Response | null> {
+  const openSeconds = await breakerOpenSeconds(cache, nowMs);
+  if (openSeconds !== null) {
+    return unavailable(openSeconds);
+  }
+  return (await hasFreshEntry(cache, negativeKeyOf(cacheKey), nowMs))
+    ? unavailable(NEGATIVE_TTL_SECONDS)
+    : null;
+}
+
 // No request waits on a promise another request made, which the runtime forbids, so a
 // miss over the per search limit reads the cache for the copy instead. That costs
-// wait time, not CPU.
+// wait time, not CPU. A fetching request that fails writes its negative entry, and
+// may open the breaker, before it answers, so a waiting miss that finds either stops
+// at once rather than waiting out the timeout for a failure already known.
 async function awaitCopy(
   route: Route,
   cacheKey: string,
@@ -157,6 +177,10 @@ async function awaitCopy(
     const copy = await freshEntry(cache, cacheKey, deps.now());
     if (copy !== null) {
       return servedCopy(copy.response);
+    }
+    const failed = await knownFailure(cache, cacheKey, deps.now());
+    if (failed !== null) {
+      return failed;
     }
   }
   return busy(KEY_RETRY_AFTER_SECONDS);
@@ -195,12 +219,9 @@ export function createHandler(
     if (mode === 'cache-only') {
       return busy(LIMIT_RETRY_AFTER_SECONDS);
     }
-    const openSeconds = await breakerOpenSeconds(cache, deps.now());
-    if (openSeconds !== null) {
-      return unavailable(openSeconds);
-    }
-    if (await hasFreshEntry(cache, negativeKeyOf(cacheKey), deps.now())) {
-      return unavailable(NEGATIVE_TTL_SECONDS);
+    const failed = await knownFailure(cache, cacheKey, deps.now());
+    if (failed !== null) {
+      return failed;
     }
     if (
       !(await withinMissLimits(env, request.headers.get('CF-Connecting-IP')))
