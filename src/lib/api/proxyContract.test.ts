@@ -104,6 +104,32 @@ const OWNER_SEARCH = {
   selected_subject_owner_id: '32',
 };
 
+const CLASS_SEARCH = {
+  mode: 'by_class',
+  selected_year: '2569',
+  selected_semester: '1',
+  selected_faculty: '01',
+  selected_department: '05',
+  selected_curriculum: 'x',
+  selected_class_year: '0',
+  search_all_faculty: 'false',
+  search_all_department: 'false',
+  search_all_curriculum: 'true',
+  search_all_class_year: 'true',
+};
+
+/** A query with every character of every key and value percent encoded. */
+function percentEncodeAll(params: Record<string, string>): string {
+  const encode = (text: string) =>
+    text.replace(
+      /./g,
+      (char) => `%${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
+    );
+  return Object.entries(params)
+    .map(([key, value]) => `${encode(key)}=${encode(value)}`)
+    .join('&');
+}
+
 describe('parseTeachTableQuery', () => {
   it('accepts every query the search forms build over the captured lists', () => {
     const queries = builderQueries();
@@ -195,16 +221,26 @@ describe('parseTeachTableQuery', () => {
     expect(parseTeachTableQuery(base.slice(1), NOW).ok).toBe(true);
   });
 
-  it('refuses an empty value, an overlong query, and a missing or unknown mode', () => {
+  it('refuses a query over the cap that would decode to valid params', () => {
+    const owner = percentEncodeAll(OWNER_SEARCH);
+    expect(owner.length).toBeLessThanOrEqual(MAX_QUERY_LENGTH);
+    expect(parseTeachTableQuery(owner, NOW)).toEqual({
+      ok: true,
+      params: OWNER_SEARCH,
+    });
+    expect(parseTeachTableQuery(search(CLASS_SEARCH), NOW).ok).toBe(true);
+    const overlong = percentEncodeAll(CLASS_SEARCH);
+    expect(overlong.length).toBeGreaterThan(MAX_QUERY_LENGTH);
+    expect(parseTeachTableQuery(overlong, NOW)).toEqual({
+      ok: false,
+      field: 'query',
+    });
+  });
+
+  it('refuses an empty value and a missing or unknown mode', () => {
     expect(
       parseTeachTableQuery(
         search({ ...OWNER_SEARCH, selected_subject_owner_id: '' }),
-        NOW,
-      ),
-    ).toEqual({ ok: false, field: 'query' });
-    expect(
-      parseTeachTableQuery(
-        `${search(OWNER_SEARCH)}&x=${'1'.repeat(MAX_QUERY_LENGTH)}`,
         NOW,
       ),
     ).toEqual({ ok: false, field: 'query' });
