@@ -359,11 +359,14 @@ describe('PreviewToolbar', () => {
     );
   });
 
-  it('reports a copy the clipboard refuses and frees the toolbar', async () => {
+  it('reports a copy the clipboard refuses after a finished capture', async () => {
     vi.stubGlobal('ClipboardItem', FakeClipboardItem);
     const write = vi.fn(() => Promise.reject(new Error('refused')));
     vi.stubGlobal('navigator', { clipboard: { write } });
-    vi.mocked(capturePng).mockRejectedValue(new Error('no image'));
+    // The capture succeeds, so the failure toast can come only from the refusal.
+    vi.mocked(capturePng).mockResolvedValue(
+      new Blob(['png'], { type: 'image/png' }),
+    );
     renderToolbar(DEFAULT_DISPLAY_OPTIONS, buildExamSchedule([]), {
       current: document.createElement('div'),
     });
@@ -373,6 +376,78 @@ describe('PreviewToolbar', () => {
       await Promise.resolve();
     });
     expect(write).toHaveBeenCalledTimes(1);
+    expect(toastStore.getState().toast?.message).toBe('ส่งออกรูปภาพไม่สำเร็จ');
+    expect(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' })).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    );
+  });
+
+  it('stays busy through the capture when the clipboard refuses at once', async () => {
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    // The refusal comes before the item reads the image, as an unfocused page meets.
+    const write = vi.fn(() => Promise.reject(new Error('not focused')));
+    vi.stubGlobal('navigator', { clipboard: { write } });
+    let finish: (blob: Blob) => void = () => undefined;
+    const capture = new Promise<Blob>((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(capturePng).mockReturnValue(capture);
+    renderToolbar(DEFAULT_DISPLAY_OPTIONS, buildExamSchedule([]), {
+      current: document.createElement('div'),
+    });
+
+    toastStore.getState().dismiss();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' }));
+      await Promise.resolve();
+    });
+    // The refusal has settled, but the capture still runs, so the toolbar stays busy and a
+    // second press starts no capture beside it.
+    expect(
+      screen.getByRole('button', { name: 'กำลังสร้างรูปภาพ' }),
+    ).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'กำลังสร้างรูปภาพ' }));
+    expect(capturePng).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(toastStore.getState().toast).toBeNull();
+
+    await act(async () => {
+      finish(new Blob(['png'], { type: 'image/png' }));
+      await capture;
+    });
+    expect(toastStore.getState().toast?.message).toBe('ส่งออกรูปภาพไม่สำเร็จ');
+    expect(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' })).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    );
+  });
+
+  it('reports a clipboard item the browser refuses to build', async () => {
+    // A browser that will not take a pending image throws as the item is built.
+    vi.stubGlobal(
+      'ClipboardItem',
+      class extends FakeClipboardItem {
+        constructor(items: Record<string, unknown>) {
+          super(items);
+          throw new TypeError('unsupported item');
+        }
+      },
+    );
+    const write = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { write } });
+    vi.mocked(capturePng).mockResolvedValue(
+      new Blob(['png'], { type: 'image/png' }),
+    );
+    renderToolbar(DEFAULT_DISPLAY_OPTIONS, buildExamSchedule([]), {
+      current: document.createElement('div'),
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' }));
+      await Promise.resolve();
+    });
+    expect(write).not.toHaveBeenCalled();
     expect(toastStore.getState().toast?.message).toBe('ส่งออกรูปภาพไม่สำเร็จ');
     expect(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' })).toHaveAttribute(
       'aria-disabled',
