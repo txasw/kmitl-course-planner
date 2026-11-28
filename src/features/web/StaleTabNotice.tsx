@@ -3,7 +3,8 @@ import { useId } from 'react';
 import { useTranslation } from '@/features/shell/useTranslation';
 import { FOCUS_RING } from '@/lib/ui/focus';
 import { TARGET_SIZE } from '@/lib/ui/target';
-import { NOTICE_ACTION, NOTICE_STRIP } from './noticeStrip';
+import { STRIP_LAYOUT } from '@/lib/ui/strip';
+import { NOTICE_ACTION } from './noticeStrip';
 
 // The one notice a stale web tab shows: a newer build owns the plans, so this tab's
 // edits can no longer be saved, and a reload loads the build the site now serves. It has
@@ -20,7 +21,7 @@ export function StaleTabNotice({ onReload }: StaleTabNoticeProps) {
   const { t } = useTranslation();
   const messageId = useId();
   return (
-    <div className={`${NOTICE_STRIP} border-warn bg-warn-soft`}>
+    <div className={`${STRIP_LAYOUT} border-warn bg-warn-soft`}>
       <RefreshCw
         size={16}
         strokeWidth={2}

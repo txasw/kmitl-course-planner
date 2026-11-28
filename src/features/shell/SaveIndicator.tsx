@@ -6,6 +6,7 @@ import {
   PLAN_SWITCHER_TRIGGER_ID,
 } from '@/features/plans/autosaveStore';
 import { FOCUS_RING } from '@/lib/ui/focus';
+import { STRIP_LAYOUT } from '@/lib/ui/strip';
 import { TARGET_SIZE } from '@/lib/ui/target';
 import { focusFirst } from './restoreFocus';
 import { activeElementWithin, rootOf } from './useFocusTrap';
@@ -66,7 +67,7 @@ export function SaveIndicator() {
   if (status !== 'failed') return null;
 
   return (
-    <div className="mt-2 mr-[calc(12px_+_var(--kcp-safe-right))] ml-[calc(12px_+_var(--kcp-safe-left))] flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-kcp border border-danger bg-danger-soft px-3 py-2 text-xs sm:mr-[calc(16px_+_var(--kcp-safe-right))] sm:ml-[calc(16px_+_var(--kcp-safe-left))]">
+    <div className={`${STRIP_LAYOUT} border-danger bg-danger-soft`}>
       <CloudOff
         size={16}
         strokeWidth={2}
