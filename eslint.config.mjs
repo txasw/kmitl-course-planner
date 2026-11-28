@@ -209,6 +209,39 @@ const WORKER_FETCH_PROPERTIES = ['globalThis', 'self'].map((object) => ({
   property: 'fetch',
   message: NO_WORKER_FETCH,
 }));
+// The other ways out of the isolate, which no Worker module needs, the egress included.
+const WORKER_SOCKET_GLOBALS = [
+  'WebSocket',
+  'XMLHttpRequest',
+  'EventSource',
+].map((name) => ({ name, message: NO_WORKER_FETCH }));
+const WORKER_SOCKET_PROPERTIES = [
+  { object: 'navigator', property: 'sendBeacon', message: NO_WORKER_FETCH },
+];
+// A dynamic import escapes the import rule, so the Worker imports statically only. In
+// the source, a call that names fetch as a string, such as a Reflect read of the global,
+// reaches it past the property rule; the tests stub fetch that way, so they keep it.
+// The lint guard is defence in depth: the egress allowlist guards every fetch it makes.
+const WORKER_SYNTAX = [
+  ...HTML_SYNTAX,
+  {
+    selector: 'ImportExpression',
+    message:
+      'The Worker imports statically, so the import rule sees every module.',
+  },
+];
+const WORKER_SOURCE_SYNTAX = [
+  ...WORKER_SYNTAX,
+  {
+    selector: "CallExpression > Literal[value='fetch']",
+    message: NO_WORKER_FETCH,
+  },
+  {
+    selector:
+      "CallExpression > TemplateLiteral[expressions.length=0][quasis.0.value.cooked='fetch']",
+    message: NO_WORKER_FETCH,
+  },
+];
 
 // A focus ring or outline class written by hand, in a string or a template literal.
 // The shared constants hold the one indicator, so the tokens change it in one place.
@@ -470,9 +503,17 @@ export default tseslint.config(
       'no-eval': 'error',
       'no-new-func': 'error',
       'no-console': 'error',
-      'no-restricted-syntax': ['error', ...HTML_SYNTAX],
-      'no-restricted-globals': ['error', ...WORKER_FETCH_GLOBALS],
-      'no-restricted-properties': ['error', ...WORKER_FETCH_PROPERTIES],
+      'no-restricted-syntax': ['error', ...WORKER_SOURCE_SYNTAX],
+      'no-restricted-globals': [
+        'error',
+        ...WORKER_FETCH_GLOBALS,
+        ...WORKER_SOCKET_GLOBALS,
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...WORKER_FETCH_PROPERTIES,
+        ...WORKER_SOCKET_PROPERTIES,
+      ],
       'no-restricted-imports': [
         'error',
         {
@@ -484,6 +525,7 @@ export default tseslint.config(
   {
     files: ['worker/**/*.test.ts'],
     rules: {
+      'no-restricted-syntax': ['error', ...WORKER_SYNTAX],
       'no-restricted-imports': [
         'error',
         {
@@ -496,8 +538,8 @@ export default tseslint.config(
   {
     files: ['worker/egress.ts'],
     rules: {
-      'no-restricted-globals': 'off',
-      'no-restricted-properties': 'off',
+      'no-restricted-globals': ['error', ...WORKER_SOCKET_GLOBALS],
+      'no-restricted-properties': ['error', ...WORKER_SOCKET_PROPERTIES],
     },
   },
 
