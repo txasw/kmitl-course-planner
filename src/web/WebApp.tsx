@@ -21,7 +21,8 @@ import {
 import { ProductTour } from '@/features/onboarding/ProductTour';
 import { useProductTourStart } from '@/features/onboarding/useProductTourStart';
 import { WebFrame } from '@/features/web/WebFrame';
-import { StaleTabNotice } from '@/features/web/StaleTabNotice';
+import { WebNotices } from '@/features/web/WebNotices';
+import type { NoticeRepository } from '@/features/web/noticeRecord';
 import type { InstallTarget } from '@/lib/web/installTarget';
 import { webChrome } from './webChrome';
 
@@ -36,6 +37,8 @@ interface WebAppProps {
   installTarget: InstallTarget | null;
   /** Reloads the page, the one way out of a stale tab. */
   reload: () => void;
+  /** The record of the notices the student closed. */
+  notices: NoticeRepository;
 }
 
 // Root component of the web app. The panel is the page, so the root opens it once
@@ -54,6 +57,7 @@ export function WebApp({
   storageAvailable,
   installTarget,
   reload,
+  notices,
 }: WebAppProps) {
   usePrefsPersistence(prefs);
   usePlanPersistence(plans);
@@ -71,7 +75,16 @@ export function WebApp({
       <SearchDepsProvider value={search}>
         <SearchBoot />
         <RevalidationTriggers />
-        <WebFrame notices={<StaleTabNotice onReload={reload} />}>
+        <WebFrame
+          notices={
+            <WebNotices
+              notices={notices}
+              storageAvailable={storageAvailable}
+              installTarget={installTarget}
+              onReload={reload}
+            />
+          }
+        >
           <ProductTour record={onboarding.record} />
         </WebFrame>
         <Toaster />

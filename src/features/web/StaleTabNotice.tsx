@@ -1,16 +1,15 @@
 import { RefreshCw } from 'lucide-react';
 import { useId } from 'react';
-import { useStore } from 'zustand';
 import { useTranslation } from '@/features/shell/useTranslation';
 import { FOCUS_RING } from '@/lib/ui/focus';
 import { TARGET_SIZE } from '@/lib/ui/target';
 import { NOTICE_ACTION, NOTICE_STRIP } from './noticeStrip';
-import { staleTabStore } from './staleTabStore';
 
 // The one notice a stale web tab shows: a newer build owns the plans, so this tab's
 // edits can no longer be saved, and a reload loads the build the site now serves. It is
 // an alert, since it appears while the student works and every later edit would be
-// lost, and it has no close, since nothing but a reload ends the state.
+// lost, and it has no close, since nothing but a reload ends the state. The web notices
+// show it while the stale tab store says so.
 
 interface StaleTabNoticeProps {
   /** Reloads the page. */
@@ -19,9 +18,7 @@ interface StaleTabNoticeProps {
 
 export function StaleTabNotice({ onReload }: StaleTabNoticeProps) {
   const { t } = useTranslation();
-  const stale = useStore(staleTabStore, (state) => state.stale);
   const messageId = useId();
-  if (!stale) return null;
   return (
     <div role="alert" className={`${NOTICE_STRIP} border-warn bg-warn-soft`}>
       <RefreshCw

@@ -1,14 +1,6 @@
-import type {
-  ShellChrome,
-  ShellMenuLink,
-} from '@/features/shell/ShellChromeContext';
+import type { ShellChrome } from '@/features/shell/ShellChromeContext';
+import { EXTENSION_DOWNLOAD } from '@/features/web/extensionDownload';
 import type { InstallTarget } from '@/lib/web/installTarget';
-
-/** The landing download section, which says where the extension installs. */
-export const EXTENSION_DOWNLOAD: ShellMenuLink['href'] = {
-  th: '/#download',
-  en: '/en/#download',
-};
 
 // The web app's panel chrome: Beta where the extension shows its version, no close
 // control, since the panel is the whole page, and the web copy for the error card and

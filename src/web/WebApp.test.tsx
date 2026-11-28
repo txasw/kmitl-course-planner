@@ -36,7 +36,16 @@ import {
 import { installViewport } from '../../tests/support/viewport';
 import type { InstallTarget } from '@/lib/web/installTarget';
 import { staleTabStore } from '@/features/web/staleTabStore';
+import type { NoticeRepository } from '@/features/web/noticeRecord';
 import { WebApp } from './WebApp';
+
+// A first visit notice the student closed before, so the panel shows no strip.
+function closedNotices(): NoticeRepository {
+  return {
+    firstVisitClosed: () => Promise.resolve(true),
+    closeFirstVisit: () => Promise.resolve(),
+  };
+}
 
 function noopPrefs(): PrefsRepository {
   return {
@@ -69,6 +78,7 @@ function renderWebApp(
     installTarget?: InstallTarget | null;
     prefs?: PrefsRepository;
     reload?: () => void;
+    notices?: NoticeRepository;
   } = {},
 ): void {
   const search = fakeSearchDeps();
@@ -81,6 +91,7 @@ function renderWebApp(
       storageAvailable
       installTarget={overrides.installTarget ?? null}
       reload={overrides.reload ?? vi.fn()}
+      notices={overrides.notices ?? closedNotices()}
     />,
   );
 }
@@ -193,6 +204,31 @@ describe('WebApp', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'โหลดหน้าใหม่' }));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the first visit notice under the header and records its close', async () => {
+    const closeFirstVisit = vi.fn(() => Promise.resolve());
+    renderWebApp({
+      installTarget: 'chromium',
+      notices: {
+        firstVisitClosed: () => Promise.resolve(false),
+        closeFirstVisit,
+      },
+    });
+    const disclaimer = await screen.findByText(
+      /^KCP: Course Planner for KMITL เป็นโครงการอิสระ/,
+    );
+    expect(
+      screen.getByText(/^ติดตั้งส่วนขยาย KCP ในเบราว์เซอร์นี้/),
+    ).toBeInTheDocument();
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(disclaimer, screen.getByRole('main'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'ปิด' }));
+    expect(closeFirstVisit).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText(/^KCP: Course Planner for KMITL เป็นโครงการอิสระ/),
+    ).not.toBeInTheDocument();
   });
 
   it('offers the extension download and the disclaimer in the overflow menu', () => {
