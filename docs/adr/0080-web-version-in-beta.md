@@ -218,11 +218,10 @@ builds to its `/api` path and refuses any other address without a request. Both 
 values as JSON, as runtime messaging does in Chrome; `storage.local` has its own rules for other
 values in each browser, and the app stores only JSON shaped data, which comes back the same. The
 gateway, cache, normalizer, conflict engine, plans, revalidation, exports, and dictionaries are the
-extension's code. The panel renders in an open shadow root through a panel frame it shares with
-the overlay,
-without the launcher, the close control, the focus trap, or the scroll lock, and with the frame's
-single `main` landmark. The stylesheet is linked in the document head as well as in the shadow root,
-so its `@property` rules register, as WXT arranges for the extension.
+extension's code. The panel renders in an open shadow root through a panel frame it shares with the
+overlay, without the launcher, the close control, the focus trap, or the scroll lock, and with the
+frame's single `main` landmark. The stylesheet is linked in the document head as well as in the
+shadow root, so its `@property` rules register, as WXT arranges for the extension.
 
 The modules the web graph reaches no longer import registration code. The toast floor and the
 Prepare for registration action are slots the helper fills when it mounts. The route classifier
