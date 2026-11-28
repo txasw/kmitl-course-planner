@@ -4,6 +4,18 @@ import { FakeCache, fakeApiEnv, LateWork } from './fakes';
 import worker from './index';
 
 const SITE = 'https://kcp.cecs.sh';
+const OWN_CLIENT = { 'KCP-Client': 'web-1', 'Sec-Fetch-Site': 'same-origin' };
+
+/** A fault answer: a try later the client does not retry, with the API headers. */
+function expectFault(response: Response): void {
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('60');
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  expect(response.headers.get('Content-Security-Policy')).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+}
 
 /** A runtime fetch that answers the faculty list, so no test reaches a network. */
 function stubRuntimeFetch(): ReturnType<typeof vi.fn<typeof fetch>> {
@@ -42,9 +54,7 @@ describe('the Worker entry', () => {
     const late = new LateWork();
     const { env, assetsFetch } = assetsEnv(new Response('asset'));
     const response = await worker.fetch(
-      new Request(`${SITE}/api/ref/faculty`, {
-        headers: { 'KCP-Client': 'web-1', 'Sec-Fetch-Site': 'same-origin' },
-      }),
+      new Request(`${SITE}/api/ref/faculty`, { headers: OWN_CLIENT }),
       env,
       late,
     );
@@ -98,19 +108,53 @@ describe('the Worker entry', () => {
     expect(runtimeFetch).not.toHaveBeenCalled();
   });
 
-  it('refuses an /api request in an environment without the bindings', async () => {
-    stubRuntimeFetch();
+  it('answers unavailable with the API headers in an environment without the bindings', async () => {
+    const runtimeFetch = stubRuntimeFetch();
     stubRuntimeCache();
     const { assetsFetch } = assetsEnv(new Response('asset'));
-    await expect(
-      worker.fetch(
-        new Request(`${SITE}/api/ref/faculty`, {
-          headers: { 'KCP-Client': 'web-1' },
-        }),
-        { ASSETS: { fetch: assetsFetch } },
-        new LateWork(),
-      ),
-    ).rejects.toThrow();
+    const response = await worker.fetch(
+      new Request(`${SITE}/api/ref/faculty`, { headers: OWN_CLIENT }),
+      { ASSETS: { fetch: assetsFetch } },
+      new LateWork(),
+    );
+    expectFault(response);
+    expect(await response.json()).toEqual({ error: 'unavailable' });
+    expect(runtimeFetch).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable with the API headers when the cache rejects', async () => {
+    const runtimeFetch = stubRuntimeFetch();
+    vi.stubGlobal('caches', {
+      default: {
+        match: () => Promise.reject(new Error('the cache failed')),
+        put: () => Promise.reject(new Error('the cache failed')),
+      },
+    });
+    const { env } = assetsEnv(new Response('asset'));
+    const response = await worker.fetch(
+      new Request(`${SITE}/api/ref/faculty`, { headers: OWN_CLIENT }),
+      env,
+      new LateWork(),
+    );
+    expectFault(response);
+    expect(runtimeFetch).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable with the API headers when a counter rejects', async () => {
+    stubRuntimeFetch();
+    stubRuntimeCache();
+    const { env } = assetsEnv(new Response('asset'));
+    const response = await worker.fetch(
+      new Request(`${SITE}/api/ref/faculty`, { headers: OWN_CLIENT }),
+      {
+        ...env,
+        UPSTREAM_BUDGET: {
+          limit: () => Promise.reject(new Error('the counter failed')),
+        },
+      },
+      new LateWork(),
+    );
+    expectFault(response);
   });
 
   it('refuses an environment without the assets binding', async () => {
