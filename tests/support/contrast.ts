@@ -89,7 +89,7 @@ let shadowCss: string | undefined;
 // touches the file system.
 function readShadowToken(name: string, valuePattern: string): string {
   shadowCss ??= readFileSync(
-    resolve(process.cwd(), 'src/entrypoints/regis.content/style.css'),
+    resolve(process.cwd(), 'src/styles/kcp-base.css'),
     'utf8',
   );
   const match = new RegExp(`--kcp-${name}:\\s*${valuePattern}`).exec(shadowCss);

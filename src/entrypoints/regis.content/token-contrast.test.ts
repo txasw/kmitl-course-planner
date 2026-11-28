@@ -367,7 +367,7 @@ const NEUTRAL_STOP_PAIRS: Pair[] = (['quiet', 'settled'] as const).flatMap(
 );
 
 // The position, in percent of the card height from the top, where the gradient reaches
-// the weak stop. It matches the 70% stop of the kcp-soft-card utility in style.css and
+// the weak stop. It matches the 70% stop of the kcp-soft-card utility in kcp-base.css and
 // the bound that ADR-0071 and docs/CONTRAST.md state for muted text.
 const WEAK_STOP_AT = 70;
 
@@ -462,7 +462,7 @@ describe('cool neutrals', () => {
 
   it('draws the overlay and card shadows from a cool ink, not black', () => {
     const css = readFileSync(
-      resolve(process.cwd(), 'src/entrypoints/regis.content/style.css'),
+      resolve(process.cwd(), 'src/styles/kcp-base.css'),
       'utf8',
     );
     for (const token of ['shadow', 'shadow-soft']) {
