@@ -1,0 +1,1052 @@
+/* The base sheet every Tailwind entry shares: the theme, the KMITL design tokens, the
+   text base, the custom utilities, and the component rules. It carries no Tailwind
+   import and no source scan, so each entry imports Tailwind with its own scan first
+   and then this sheet, and the tokens and rules never fork between entries
+   (ADR-0080). */
+
+/* Spacing is pinned to pixels so the layout does not rescale with the host page
+   root font size, and the font stack carries Thai support. Tailwind v4 emits the
+   @theme variables below under the ":root, :host" selector, and WXT rewrites
+   ":root" to ":host" as it injects this sheet, so they resolve inside the closed
+   shadow root without a separate transform. */
+@theme {
+  --spacing: 4px;
+  --font-sans:
+    'Segoe UI', 'Sukhumvit Set', 'Noto Sans Thai', 'Helvetica Neue', Arial,
+    sans-serif;
+
+  /* The type scale is pinned in px for the same reason as spacing: a rem size
+     follows the host page root and the browser text size adjustment. The default
+     namespace is cleared so only these sizes exist, and each line height leaves
+     room for Thai stacked vowels and tone marks. See ADR-0052. */
+  --text-*: initial;
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 18px;
+  --text-sm: 14px;
+  --text-sm--line-height: 22px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  /* The two display sizes are for the selector coach mark callout alone (ADR-0072),
+     the one line on the page that must be read from across the room. */
+  --text-xl: 24px;
+  --text-xl--line-height: 36px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 40px;
+
+  /* Two weights only, regular and semibold, so a third weight cannot reach the
+     screen through a utility. */
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+
+  /* The --kcp-* tokens on :host are the single source of truth. Mapping them
+     into Tailwind's color, radius, and shadow namespaces exposes first class
+     utilities (bg-primary, text-ink, border-border, rounded-kcp, shadow-kcp)
+     that dereference those tokens, so a value changes in exactly one place. */
+  --color-primary: var(--kcp-primary);
+  --color-primary-strong: var(--kcp-primary-strong);
+  --color-primary-hover: var(--kcp-primary-hover);
+  --color-primary-soft: var(--kcp-primary-soft);
+  --color-ink: var(--kcp-ink);
+  --color-ink-soft: var(--kcp-ink-soft);
+  --color-ink-muted: var(--kcp-ink-muted);
+  --color-surface: var(--kcp-surface);
+  --color-surface-alt: var(--kcp-surface-alt);
+  --color-surface-sunken: var(--kcp-surface-sunken);
+  --color-border: var(--kcp-border);
+  --color-border-strong: var(--kcp-border-strong);
+  --color-grid-strong: var(--kcp-grid-strong);
+  --color-danger: var(--kcp-danger);
+  --color-danger-soft: var(--kcp-danger-soft);
+  --color-danger-zone: var(--kcp-danger-zone);
+  --color-danger-zone-over: var(--kcp-danger-zone-over);
+  --color-warn: var(--kcp-warn);
+  --color-warn-soft: var(--kcp-warn-soft);
+  --color-success: var(--kcp-success);
+  --color-success-soft: var(--kcp-success-soft);
+  --radius-kcp: var(--kcp-radius);
+  --radius-kcp-sm: var(--kcp-radius-sm);
+  --radius-kcp-inner: var(--kcp-radius-inner);
+  --radius-kcp-sheet: var(--kcp-radius-sheet);
+  --shadow-kcp: var(--kcp-shadow);
+  --shadow-kcp-soft: var(--kcp-shadow-soft);
+
+  /* The layer and motion tokens map into the z-index and transition duration
+     namespaces the same way, so z-popover or duration-base read the token. */
+  --z-index-grid: var(--kcp-z-grid);
+  --z-index-grid-active: var(--kcp-z-grid-active);
+  --z-index-sticky: var(--kcp-z-sticky);
+  --z-index-sticky-corner: var(--kcp-z-sticky-corner);
+  --z-index-scrim: var(--kcp-z-scrim);
+  --z-index-drawer: var(--kcp-z-drawer);
+  --z-index-popover: var(--kcp-z-popover);
+  --z-index-sheet: var(--kcp-z-sheet);
+  --z-index-dropzone: var(--kcp-z-dropzone);
+  --z-index-toast: var(--kcp-z-toast);
+  --z-index-dragoverlay: var(--kcp-z-dragoverlay);
+  --z-index-tooltip: var(--kcp-z-tooltip);
+  --transition-duration-fast: var(--kcp-duration-fast);
+  --transition-duration-base: var(--kcp-duration-base);
+  --transition-duration-slow: var(--kcp-duration-slow);
+}
+
+/* KMITL design tokens per the brief, declared on the shadow host so every
+   descendant in the closed shadow tree can read them, and so the @theme
+   mappings above dereference them on the same node. */
+:host {
+  /* The brand orange is kept exactly, verified in ADR-0016, for accents that meet the
+     3:1 UI component threshold: focus rings, borders, and the active tab underline. Its
+     white text and link contrast is 3.84:1, below the 4.5:1 normal text bar, so a darker
+     primary-strong of the same hue carries every interactive fill with white text and
+     every primary link, which passes 4.5:1. See ADR-0029. */
+  --kcp-primary: #e35205;
+  --kcp-primary-strong: #b8400a;
+  --kcp-primary-hover: #a3380a;
+  --kcp-primary-soft: #fdeee5;
+  /* The two main text steps carry the same slight blue bias as the surfaces and borders,
+     so text and chrome read as one cool family. See the ADR-0071 amendment. */
+  --kcp-ink: #1a1b1f;
+  --kcp-ink-soft: #5b5d66;
+  /* The third text step, for quiet metadata such as hour labels, counts, and a card's
+     foot line. A cool grey like the surface and border neutrals, and still 4.5:1 on
+     every neutral surface. On a soft card it clears 4.5:1 only where its glyph tops sit
+     at or below 70 percent of the card height, on the flat weak stop, so a short card
+     that cannot keep its foot line that low uses ink soft there. See ADR-0071. */
+  --kcp-ink-muted: #6b6b70;
+  --kcp-surface: #ffffff;
+  --kcp-surface-alt: #f7f7f8;
+  /* A recessed well one step below surface-alt, such as a field or icon tile set into
+     a card, in the same cool neutral family. */
+  --kcp-surface-sunken: #efeff2;
+  --kcp-border: #e4e4e7;
+  /* Form control boundaries only, so a field clears the 3:1 non text bar on both
+     surfaces while dividers and gridlines keep the quiet border. See ADR-0051. */
+  --kcp-border-strong: #838389;
+  /* The stronger timetable rule at the window edges and midday, a step above the quiet
+     border so the eye finds the halves of the day. Decorative, so no contrast bar. */
+  --kcp-grid-strong: color-mix(in srgb, var(--kcp-ink-soft) 30%, transparent);
+  --kcp-danger: #c62828;
+  /* Warn and success are darkened from the brief values so their text passes 4.5:1 on
+     the soft and surface backgrounds they sit on; the brief allows a token correction. */
+  --kcp-warn: #9a5a00;
+  /* The quiet warn fill for a notice that asks for a look before an action, under ink
+     text and a warn icon and border, so the warn text still clears 4.5:1 on it. */
+  --kcp-warn-soft: #fdf3e1;
+  --kcp-success: #1a7a38;
+  --kcp-success-soft: #e7f3eb;
+  --kcp-danger-soft: #fbeaea;
+  /* The remove drop zone fills, the danger tone mixed into the surface at 6 percent at
+     rest and 12 percent while a block is over the zone, written out as hex so the
+     contrast test reads them. Danger text and the zone border clear 4.5:1 on both, and
+     the over fill stays apart from the hatched danger soft of a blocked footprint. */
+  --kcp-danger-zone: #fcf2f2;
+  --kcp-danger-zone-over: #f8e5e5;
+  --kcp-radius: 8px;
+  /* The control radius between the card and the nested inner radius, for buttons and
+     chips that sit on a card or in a grid cell. The soft card keeps the card radius. */
+  --kcp-radius-sm: 6px;
+  /* The smaller radius for elements that sit inside a rounded container, such as
+     badges, chips, and the inline conflict callout, so a nested corner reads
+     tighter than the card around it rather than matching it. */
+  --kcp-radius-inner: 4px;
+  /* The top corners of a bottom sheet, rounder than a card so the sheet reads as a
+     surface raised from the screen edge. */
+  --kcp-radius-sheet: 12px;
+  /* The overlay and popover shadow, drawn from the cool ink rather than black. */
+  --kcp-shadow: 0 4px 16px rgba(26, 27, 31, 0.1);
+
+  /* The soft depth card of ADR-0071: a tinted fill that fades from the strong stop at
+     the top to the weak stop, an edge line of the tint, a white top highlight, and a
+     light shadow of the tint. The stops are mix percentages of the tint into the
+     surface, so the contrast suite flattens them over white to prove the text on them.
+     shadow-soft is the same light shadow for an untinted surface, drawn from the
+     muted ink so the depth stays cool. */
+  --kcp-tint-strong: 17%;
+  --kcp-tint-weak: 8%;
+  --kcp-tint-edge: 28%;
+  --kcp-tint-shadow: 16%;
+  /* The quiet stops of a neutral card that repeats down a list, such as a catalog
+     course card or the query chip: a near white fill with a hairline edge, so a column
+     of cards reads calm rather than as a grey wash. The settled stops are the same card
+     at rest after its course is added, one step darker so it reads as set aside. Both
+     sit under the weak stop, so every text step passes on them anywhere on the card. */
+  --kcp-tint-quiet-strong: 4%;
+  --kcp-tint-quiet-weak: 0%;
+  --kcp-tint-quiet-edge: 22%;
+  --kcp-tint-settled-strong: 7%;
+  --kcp-tint-settled-weak: 5%;
+  /* The subject stops of an event block, kept under names of their own. Each resolves
+     here at the root and inherits as its figure, so a block nested in a quiet card,
+     which sets the stop names for itself and everything inside it, can restore them. */
+  --kcp-tint-subject-strong: var(--kcp-tint-strong);
+  --kcp-tint-subject-weak: var(--kcp-tint-weak);
+  --kcp-tint-subject-edge: var(--kcp-tint-edge);
+  --kcp-highlight-soft: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --kcp-shadow-soft: 0 1px 2px rgba(107, 107, 112, 0.16);
+
+  /* The device safe area insets, zero where the device has none: the notch and the
+     rounded corners at the top and sides, and the home indicator at the bottom. A
+     surface pinned to a viewport edge pads by the matching inset so its controls stay
+     clear of the system areas. */
+  --kcp-safe-top: env(safe-area-inset-top, 0px);
+  --kcp-safe-right: env(safe-area-inset-right, 0px);
+  --kcp-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --kcp-safe-left: env(safe-area-inset-left, 0px);
+
+  /* How far the launcher and the helper card above it rise on a helper page to clear the
+     host's back to top button (Launcher.tsx). Only a screen at least 30rem tall gives
+     them that room: on a shorter one, a phone turned on its side, the rise would leave
+     the card too little height to show its subject whole, so it stays down there. */
+  --kcp-helper-lift: 0px;
+
+  /* The pointer target sizes. Every control keeps at least the 24 px minimum target of
+     WCAG 2.5.8, and grows to 44 px under a coarse pointer, where a finger covers more
+     than a cursor. TARGET_SIZE in lib/ui/target.ts reads them. */
+  --kcp-target-min: 24px;
+  --kcp-target-touch: 44px;
+
+  /* One layer scale for everything stacked inside the overlay panel, which is a
+     stacking context of its own, so these values only order the panel's own
+     surfaces. The two grid layers sit below every panel layer, so the scrim, the
+     drawer, and a sticky axis always cover the lanes; grid lifts candidate slots
+     and a block's own controls over the placed blocks, and grid-active lifts the
+     hovered candidate and the swap targets over the rest. The sticky corner where
+     the day and hour axes meet covers both axes as they scroll under it. A tooltip
+     annotates any surface, so it sits above the whole scale. */
+  --kcp-z-grid: 1;
+  --kcp-z-grid-active: 2;
+  --kcp-z-sticky: 10;
+  --kcp-z-sticky-corner: 11;
+  --kcp-z-scrim: 20;
+  --kcp-z-drawer: 30;
+  --kcp-z-popover: 40;
+  --kcp-z-sheet: 50;
+  --kcp-z-dropzone: 60;
+  --kcp-z-toast: 70;
+  --kcp-z-dragoverlay: 80;
+  --kcp-z-tooltip: 90;
+
+  /* Motion durations. Every animation or transition that uses them keeps a
+     prefers-reduced-motion variant that drops the motion. */
+  --kcp-duration-fast: 150ms;
+  --kcp-duration-base: 200ms;
+  --kcp-duration-slow: 300ms;
+
+  /* The standard easing for a surface that changes size in place: a quick start that
+     settles gently, so a folding region reads as one motion rather than a jump. */
+  --kcp-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* A surface entering from a screen edge decelerates into place, and one leaving
+     accelerates away, with no overshoot, so the edge beside a dense timetable never
+     shakes. */
+  --kcp-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --kcp-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* The pause before a hover hint appears, so a pointer passing over a control on its
+     way elsewhere does not flash the hint. */
+  --kcp-delay-intent: 80ms;
+
+  /* The launcher ring of ADR-0063: a 200 ms delay, then two 900 ms pulses, which end
+     2000 ms after the ring starts, as the entry toast appears. The reduced motion ring
+     holds still for the same 2000 ms. */
+  --kcp-delay-ring: 200ms;
+  --kcp-duration-ring: 900ms;
+  --kcp-duration-ring-static: 2000ms;
+
+  /* The selector coach mark of ADR-0072. Its scrim is the ink at this strength, so white
+     text on it clears 4.5:1 over a white host page, and the contrast suite flattens it to
+     prove that. Its entrance fades the scrim and the copy in, draws the pointer stroke
+     after a short delay, and pops the burst strokes last, then holds still. */
+  --kcp-scrim-coach-strength: 78%;
+  --kcp-scrim-coach: color-mix(
+    in srgb,
+    var(--kcp-ink) var(--kcp-scrim-coach-strength),
+    transparent
+  );
+  /* The product tour of ADR-0074 dims the panel around its spotlight with the ink at
+     this strength: deep enough that the lit control stands out, light enough that the
+     panel around it still reads as the place the step describes. */
+  --kcp-scrim-tour: color-mix(in srgb, var(--kcp-ink) 56%, transparent);
+  --kcp-duration-draw: 400ms;
+  --kcp-delay-coach-draw: 150ms;
+  --kcp-delay-coach-burst: 450ms;
+
+  /* The standard keyboard focus indicator from ADR-0034, read by FOCUS_RING and
+     FOCUS_OUTLINE in lib/ui/focus.ts. */
+  --kcp-focus-color: var(--kcp-primary);
+  --kcp-focus-width: 2px;
+  --kcp-focus-offset: 2px;
+}
+
+/* The text base. WXT resets the shadow host with all: initial !important, which
+   clears every property on :host except the custom properties above, so the base
+   is declared on the React root element that every panel surface inherits from.
+   The shadow root holds only the style sheet and a plain container around that
+   element, so the base cannot sit on an html element there. The rule cannot match
+   outside the shadow root. The em scaled grid and poster set their own relative
+   line height, because a px line height inherits as a fixed length. */
+#kcp-app {
+  color: var(--kcp-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 22px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The export poster keeps the relative line heights it had before the pinned
+   scale. It is a fixed canvas, so a taller header, footer, or shelf row would take
+   height from every day row and shift the measured block fit of ADR-0046. Tailwind
+   reads each line height through these properties where a text utility applies,
+   so redefining them here reaches every text utility inside the poster only. */
+.kcp-poster {
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-base--line-height: 1.5;
+  line-height: 1.5;
+}
+
+/* The surfaces mounted directly in the shadow root (launcher, overlay, page
+   toasts, diagnostics) sit in the host document's stacking order, so they take
+   the largest z-index the page allows. Among themselves they share it and stack
+   by mount order, which places the launcher below the overlay. The value is a
+   literal z-index rather than a --kcp-z-* token because the build minifier
+   rounds a number inside a custom property to six significant digits, which
+   would turn 2147483647 into 2147480000 and let a host page layer above it. */
+@utility z-host {
+  z-index: 2147483647;
+}
+
+/* The soft depth card of ADR-0071. The tint is the subject color an event block sets
+   through --kcp-tint, or the muted ink for a neutral card, so the fill, the edge, and
+   the shadow all derive from one color. It is a utility rather than a token because a
+   custom property declared on the host resolves its var() references there, so only a
+   rule on the element itself can read the element's own tint. The tint inherits, so a
+   neutral card nested inside a tinted element sets --kcp-tint to the muted ink itself.
+   The left accent stripe of an event block belongs to the block component, not to this
+   utility, so a neutral card carries no stripe. */
+@utility kcp-soft-card {
+  border-radius: var(--kcp-radius);
+  background-color: var(--kcp-surface);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(
+        in srgb,
+        var(--kcp-tint, var(--kcp-ink-muted)) var(--kcp-tint-strong),
+        var(--kcp-surface)
+      )
+      0%,
+    color-mix(
+        in srgb,
+        var(--kcp-tint, var(--kcp-ink-muted)) var(--kcp-tint-weak),
+        var(--kcp-surface)
+      )
+      70%
+  );
+  box-shadow:
+    inset 0 0 0 1px
+      color-mix(
+        in srgb,
+        var(--kcp-tint, var(--kcp-ink-muted)) var(--kcp-tint-edge),
+        var(--kcp-surface)
+      ),
+    var(--kcp-highlight-soft),
+    0 1px 2px
+      color-mix(
+        in srgb,
+        var(--kcp-tint, var(--kcp-ink-muted)) var(--kcp-tint-shadow),
+        transparent
+      );
+}
+
+/* The quiet and settled stops of a neutral soft card, set on the element beside
+   kcp-soft-card so the card reads them in place of the default stops. */
+@utility kcp-soft-quiet {
+  --kcp-tint-strong: var(--kcp-tint-quiet-strong);
+  --kcp-tint-weak: var(--kcp-tint-quiet-weak);
+  --kcp-tint-edge: var(--kcp-tint-quiet-edge);
+}
+
+@utility kcp-soft-settled {
+  --kcp-tint-strong: var(--kcp-tint-settled-strong);
+  --kcp-tint-weak: var(--kcp-tint-settled-weak);
+  --kcp-tint-edge: var(--kcp-tint-quiet-edge);
+}
+
+/* The subject stops of an event block, set on the block beside kcp-soft-card. A custom
+   property inherits, so without them a block inside a quiet card, such as the mini grid
+   of a wide suggestion slide, would read the near white quiet stops of that card. */
+@utility kcp-soft-subject {
+  --kcp-tint-strong: var(--kcp-tint-subject-strong);
+  --kcp-tint-weak: var(--kcp-tint-subject-weak);
+  --kcp-tint-edge: var(--kcp-tint-subject-edge);
+}
+
+/* A drag surface on a touch screen (ADR-0058). The browser keeps its pan and pinch, so
+   a swipe that starts on a row, a course header, or a block scrolls, and a long press
+   is left to the touch sensor. A held finger neither selects text nor opens the iOS
+   callout menu. */
+@utility touch-drag {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Placeholders read ink soft at full opacity, which clears 4.5:1 on both surfaces,
+   replacing the preflight default of half the current color. Declared in the base
+   layer after preflight so a placeholder utility can still override it. */
+@layer base {
+  ::placeholder {
+    color: var(--kcp-ink-soft);
+    opacity: 1;
+  }
+}
+
+/* Selected text inside the panel uses the brand soft wash with ink text, a pair
+   the token contrast suite proves clears the 4.5:1 text bar. It is scoped to the
+   closed shadow root, so it never changes selection on the host page. Firefox
+   before the standard ::selection needs its own -moz rule, and the two cannot
+   share one selector list because an unknown pseudo-element voids the whole list. */
+::selection {
+  background-color: var(--kcp-primary-soft);
+  color: var(--kcp-ink);
+}
+
+::-moz-selection {
+  background-color: var(--kcp-primary-soft);
+  color: var(--kcp-ink);
+}
+
+/* One scrollbar treatment for every scrollable region in the panel: thin, drawn
+   from the border and ink soft tokens, and consistent across Chromium and Firefox
+   inside the shadow root. The list still looks scrollable; it is only quieter. */
+.kcp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--kcp-border) transparent;
+}
+
+.kcp-scroll:hover {
+  scrollbar-color: var(--kcp-ink-soft) transparent;
+}
+
+.kcp-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.kcp-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kcp-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--kcp-border);
+  border-radius: 4px;
+}
+
+.kcp-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--kcp-ink-soft);
+}
+
+/* A change section choice (ADR-0068 amendment of 2026-11-22). The card takes the hover
+   and the inset focus ring of its select button, whose stretched layer makes the card
+   the press target, and not of its instructor line, which scrolls rather than selects. */
+.kcp-choice:has(> button:hover) {
+  border-color: var(--kcp-ink-soft);
+}
+
+.kcp-choice:has(> button:focus-visible) {
+  box-shadow: inset 0 0 0 var(--kcp-focus-width) var(--kcp-focus-color);
+}
+
+/* While names lie past the end of an instructor line, a fade and an ellipsis close its
+   text row, above the scrollbar a mouse sees. Neither takes a press, so the line scrolls
+   under them, and a keyboard focus on the line drops them so its ring shows whole. */
+.kcp-more::after {
+  content: '…';
+  position: absolute;
+  top: 0;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 2.5rem;
+  height: 1lh;
+  background: linear-gradient(to right, transparent, var(--kcp-surface) 60%);
+  pointer-events: none;
+}
+
+.kcp-more:has(:focus-visible)::after {
+  display: none;
+}
+
+/* The search form fold. The region animates its single grid row between the form's
+   height and zero, so the results rise into the space as the form closes. The form
+   fades faster than it folds. Visibility is discrete and the visible value wins, so a
+   closing form stays visible through the fold and then hides, while an opening form
+   shows at once because the open state carries no visibility transition. The folded
+   form is also inert, so it is out of the tab order from the first frame. */
+.kcp-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--kcp-duration-base)
+    var(--kcp-ease-standard);
+}
+
+.kcp-fold[data-open='false'] {
+  grid-template-rows: 0fr;
+}
+
+.kcp-fold > * {
+  min-height: 0;
+  overflow-y: auto;
+  transition: opacity var(--kcp-duration-fast) var(--kcp-ease-standard);
+}
+
+.kcp-fold[data-open='false'] > * {
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  transition:
+    opacity var(--kcp-duration-fast) var(--kcp-ease-standard),
+    visibility var(--kcp-duration-base);
+}
+
+/* A short fade for content that swaps in place, such as the busy text giving way to
+   the course count in the search summary bar. */
+@keyframes kcp-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.kcp-fade-in {
+  animation: kcp-fade-in var(--kcp-duration-fast) ease-out;
+}
+
+@media (height >= 30rem) {
+  :host {
+    --kcp-helper-lift: 64px;
+  }
+}
+
+/* The registration helper card, fixed 12 px above its 48 px launcher at the bottom right,
+   320 px wide, or the width of a phone screen less its gutters. On a helper page the
+   launcher rises by --kcp-helper-lift to clear the host's back to top button
+   (Launcher.tsx), and the card with it. It rises into place with
+   no transform left at the end, so the fixed section menu inside it places against the
+   viewport. The --kcp-visible-* bands keep it on the part of the page the screen shows
+   when a phone browser grows the layout viewport past the screen (HelperViewport); they
+   are unset, and so zero, everywhere else. */
+.kcp-regis-card {
+  position: fixed;
+  right: calc(max(20px, var(--kcp-safe-right)) + var(--kcp-visible-right, 0px));
+  bottom: calc(
+    max(20px, var(--kcp-safe-bottom)) + 60px + var(--kcp-helper-lift) +
+      var(--kcp-visible-bottom, 0px)
+  );
+  width: 320px;
+  max-height: calc(
+    var(--kcp-visible-height, 100dvh) - max(20px, var(--kcp-safe-bottom)) -
+      76px - var(--kcp-helper-lift)
+  );
+}
+
+@media (width < 40rem) {
+  .kcp-regis-card {
+    left: calc(max(16px, var(--kcp-safe-left)) + var(--kcp-visible-left, 0px));
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kcp-regis-card {
+    animation: kcp-card-in var(--kcp-duration-base) var(--kcp-ease-enter);
+  }
+}
+
+@keyframes kcp-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reduced motion swaps the form and the summary status in the same frame. */
+@media (prefers-reduced-motion: reduce) {
+  .kcp-fold,
+  .kcp-fold > *,
+  .kcp-fold[data-open='false'] > * {
+    transition: none;
+  }
+
+  .kcp-fade-in {
+    animation: none;
+  }
+}
+
+/* The edge rail peek of ADR-0048: hovering the rail, or reaching it with the keyboard,
+   slides a 12 px shadowed edge of the hidden catalog out from behind it, a hint of what
+   the rail opens. Hover only hints and never opens. The hover rule lives inside
+   (hover: hover), so a tap on a touch screen never leaves the hint stuck. The hint waits
+   the intent delay before it appears, so a pointer passing toward the browser edge does
+   not flash it, and leaves at once. It is held off while data-peek-held is set, which a
+   pointer hide puts on the rail it mounts under the pointer and the first pointer move
+   off the rail clears, and while any drag runs. */
+.kcp-rail-ghost {
+  transform: translateX(-100%);
+  opacity: 0;
+  transition:
+    transform var(--kcp-duration-fast) ease-in,
+    opacity var(--kcp-duration-fast) ease-in;
+}
+
+@media (hover: hover) {
+  .kcp-rail:not([data-peek-held]):not([data-dragging]):hover .kcp-rail-ghost {
+    transform: none;
+    opacity: 1;
+    transition:
+      transform var(--kcp-duration-fast) ease-out var(--kcp-delay-intent),
+      opacity var(--kcp-duration-fast) ease-out var(--kcp-delay-intent);
+  }
+}
+
+.kcp-rail:not([data-dragging]):focus-visible .kcp-rail-ghost {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform var(--kcp-duration-fast) ease-out var(--kcp-delay-intent),
+    opacity var(--kcp-duration-fast) ease-out var(--kcp-delay-intent);
+}
+
+/* Reduced motion shows and hides the hint in the same frame, with no intent delay. It
+   repeats the shown selectors so it matches their specificity and wins by order. */
+@media (prefers-reduced-motion: reduce) {
+  .kcp-rail-ghost,
+  .kcp-rail:not([data-peek-held]):not([data-dragging]):hover .kcp-rail-ghost,
+  .kcp-rail:not([data-dragging]):focus-visible .kcp-rail-ghost {
+    transition: none;
+  }
+}
+
+/* Toast entrance: a short rise into place. The reduced motion path drops the
+   motion so the toast appears instantly, keeping the color and text feedback. */
+@keyframes kcp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kcp-toast-enter {
+  animation: kcp-toast-in var(--kcp-duration-fast) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcp-toast-enter {
+    animation: none;
+  }
+}
+
+/* The launcher ring asks for a first open (ADR-0063): after a 200 ms delay a 2 px ring
+   in the brand orange grows twice from the pill's edge to 8 px beyond it while it
+   fades, ending as the entry toast appears. The growth is a fixed 8 px on every side
+   rather than a scale, so on a wide pill it still stays inside the 20 px edge offset
+   and below the toast. Reduced motion shows a static ring for the same 2000 ms and
+   removes it in one step, with no movement. */
+@keyframes kcp-launcher-ring {
+  from {
+    inset: 0;
+    opacity: 0.6;
+  }
+
+  to {
+    inset: -8px;
+    opacity: 0;
+  }
+}
+
+@keyframes kcp-launcher-ring-static {
+  from {
+    opacity: 0.6;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.kcp-launcher-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--kcp-primary);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  animation: kcp-launcher-ring var(--kcp-duration-ring) ease-out
+    var(--kcp-delay-ring) 2 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcp-launcher-ring::after {
+    inset: -4px;
+    animation: kcp-launcher-ring-static var(--kcp-duration-ring-static) steps(1)
+      forwards;
+  }
+}
+
+/* The selector coach mark of ADR-0072. The spotlight is a rounded hole 8 px around the
+   launcher's box, and the scrim is that hole's spread, so the dim covers the viewport
+   and the launcher stays lit without measuring where it sits. The spread is the scrim,
+   not an elevation, so the one shadow level of section 8.2 still holds. It sits below
+   the coach mark's own copy and controls, and the launcher stacks above the whole
+   layer by mount order. The underline is revealed from the left, the pointer stroke is
+   drawn along its length, which pathLength 1 normalises, the burst strokes pop out
+   from the launcher's corner, and the arrowhead pops about its own tip. Each part sets
+   its own transform origin, since an SVG path scales in its view box by default.
+   Reduced motion shows every part in place at once. */
+.kcp-coach-spot::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
+  border-radius: 9999px;
+  box-shadow:
+    0 0 0 3px var(--kcp-primary-soft),
+    0 0 0 200vmax var(--kcp-scrim-coach);
+  pointer-events: none;
+  animation: kcp-fade-in var(--kcp-duration-slow) ease-out both;
+}
+
+.kcp-coach-enter {
+  animation: kcp-fade-in var(--kcp-duration-slow) ease-out both;
+}
+
+@keyframes kcp-coach-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.kcp-coach-reveal {
+  animation: kcp-coach-reveal var(--kcp-duration-draw) ease-out
+    var(--kcp-delay-coach-draw) both;
+}
+
+@keyframes kcp-coach-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.kcp-coach-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: kcp-coach-draw var(--kcp-duration-draw) ease-in-out
+    var(--kcp-delay-coach-draw) both;
+}
+
+@keyframes kcp-coach-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kcp-coach-pop {
+  animation: kcp-coach-pop var(--kcp-duration-base) ease-out
+    var(--kcp-delay-coach-burst) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcp-coach-spot::before,
+  .kcp-coach-enter,
+  .kcp-coach-reveal,
+  .kcp-coach-draw,
+  .kcp-coach-pop {
+    animation: none;
+  }
+}
+
+/* The product tour of ADR-0074. The spotlight is a box 4 px around the control a step
+   points at, ringed in the surface colour so its edge reads on the dim, and the dim is
+   its spread, a scrim rather than an elevation like the coach mark's. Before the first
+   target is measured the whole panel dims evenly. The spotlight glides from one target
+   to the next; under reduced motion it moves at once. */
+.kcp-tour-spot {
+  border-radius: var(--kcp-radius);
+  box-shadow:
+    0 0 0 2px var(--kcp-surface),
+    0 0 0 200vmax var(--kcp-scrim-tour);
+  pointer-events: none;
+  transition-property: left, top, width, height;
+  transition-duration: var(--kcp-duration-base);
+  transition-timing-function: var(--kcp-ease-standard);
+}
+
+.kcp-tour-dim {
+  background: var(--kcp-scrim-tour);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcp-tour-spot {
+    transition: none;
+  }
+}
+
+/* Bottom sheet entrance: a rise from the bottom edge. The sheet drops this class
+   under reduced motion, so it appears in place with no movement. */
+@keyframes kcp-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+.kcp-sheet-enter {
+  animation: kcp-sheet-in var(--kcp-duration-base) ease-out;
+}
+
+/* Course card disclosure. The body is a one row grid whose row grows from 0fr to 1fr,
+   so the section list opens to its own height with no measured pixels, and the rows
+   fade and rise in a moment after the height starts. data-stage comes from
+   usePresence. The inner node clips only while the height animates, so the focus
+   rings of an open list are never cut. The inner node also drops the grid item's
+   min-content floor, so a nowrap line such as a long instructor list truncates inside
+   the card instead of widening the rows past it and clipping their add rail. Reduced
+   motion drops every transition, and the state still reads from aria-expanded and the
+   chevron. */
+.kcp-disclosure {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    grid-template-rows var(--kcp-duration-base) ease-out,
+    opacity var(--kcp-duration-fast) ease-out 50ms,
+    translate var(--kcp-duration-fast) ease-out 50ms;
+}
+
+.kcp-disclosure > * {
+  min-height: 0;
+  min-width: 0;
+}
+
+.kcp-disclosure[data-stage='entering'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  translate: 0 4px;
+  transition: none;
+}
+
+.kcp-disclosure[data-stage='leaving'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--kcp-duration-fast) ease-in,
+    opacity var(--kcp-duration-fast) ease-in;
+}
+
+.kcp-disclosure[data-stage='entering'] > *,
+.kcp-disclosure[data-stage='leaving'] > * {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcp-disclosure,
+  .kcp-disclosure[data-stage] {
+    transition: none;
+  }
+}
+
+/* The danger hatch: over the danger soft fill of a blocked placement ghost, so the blocked
+   footprint reads differently from the valid one at a glance, and as the band across the top
+   of a missing or conflicting placed block. */
+.kcp-hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--kcp-danger) 24%, transparent) 0,
+    color-mix(in srgb, var(--kcp-danger) 24%, transparent) 5px,
+    transparent 5px,
+    transparent 11px
+  );
+}
+
+/* A blocking block pulses twice to draw the eye to the conflict during a drag. */
+@keyframes kcp-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 0 2px var(--kcp-danger);
+  }
+}
+
+.kcp-pulse {
+  animation: kcp-pulse var(--kcp-duration-slow) ease-in-out 2;
+}
+
+/* A section the updates dialog shows on the timetable pulses twice in the brand orange,
+   the selection accent, so the eye finds it after the dialog closes. */
+@keyframes kcp-locate {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 0 2px var(--kcp-primary);
+  }
+}
+
+.kcp-locate {
+  animation: kcp-locate var(--kcp-duration-slow) ease-in-out 2;
+}
+
+/* A newly placed block settles into place. */
+@keyframes kcp-settle {
+  from {
+    transform: scale(0.96);
+    opacity: 0.6;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.kcp-settle {
+  animation: kcp-settle var(--kcp-duration-fast) ease-out;
+}
+
+/* The ghosts of a rejected drop shake and fade over the base duration, then the grid
+   releases them on animationend. Forwards holds the faded frame until they unmount, so
+   a ghost never flashes back at full strength. */
+@keyframes kcp-shake {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  20% {
+    transform: translateX(-4px);
+  }
+
+  40% {
+    transform: translateX(4px);
+  }
+
+  60% {
+    transform: translateX(-3px);
+    opacity: 1;
+  }
+
+  80% {
+    transform: translateX(2px);
+  }
+
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+
+/* The reduced motion shake only fades. It stays an animation of the same duration, so
+   animationend still fires and the grid still releases the ghosts. */
+@keyframes kcp-shake-static {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.kcp-shake {
+  animation: kcp-shake var(--kcp-duration-base) ease-out forwards;
+}
+
+/* The reduced motion path drops every placement animation, keeping the color and
+   text cues that carry the same meaning. */
+@media (prefers-reduced-motion: reduce) {
+  .kcp-pulse,
+  .kcp-settle,
+  .kcp-locate {
+    animation: none;
+  }
+
+  .kcp-locate {
+    box-shadow: 0 0 0 2px var(--kcp-primary);
+  }
+
+  .kcp-shake {
+    animation-name: kcp-shake-static;
+  }
+}
+
+/* The undo toast drains a thin bar over its ten second window. The bar pauses in step
+   with the timer when the toast is hovered or focused (data-paused). Reduced motion
+   drops the bar entirely, leaving the message and the undo button, since a draining
+   countdown is motion; the timer itself still pauses on hover or focus. */
+@keyframes kcp-undo-drain {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.kcp-undo-drain {
+  animation: kcp-undo-drain linear forwards;
+}
+
+.kcp-undo-drain[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcp-undo-drain {
+    display: none;
+  }
+}

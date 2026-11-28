@@ -70,7 +70,7 @@ const KIT = buildRegistrationKit({
 });
 
 const css = readFileSync(
-  resolve(process.cwd(), 'src/entrypoints/regis.content/style.css'),
+  resolve(process.cwd(), 'src/styles/kcp-base.css'),
   'utf8',
 );
 
