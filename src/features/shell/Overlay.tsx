@@ -9,6 +9,8 @@ import { useScrollLock } from './useScrollLock';
 import { useBackToClose } from './useBackToClose';
 import { usePresence } from './usePresence';
 import { useVisualViewportInset } from './useVisualViewportInset';
+import { CrashProbe } from '@/features/diagnostics/CrashProbe';
+import { IS_DEBUG } from '@/lib/env';
 import { VIEWPORT_FIT } from '@/lib/ui/viewportInset';
 
 // The full viewport overlay panel. It renders the shared panel frame inside the closed
@@ -23,6 +25,8 @@ import { VIEWPORT_FIT } from '@/lib/ui/viewportInset';
 // phone keyboard shrinks it instead of covering its foot, and the sheets and dialogs it
 // hosts fit the same area. A layer the overlay hosts above its body, such as the product
 // tour, comes in as children, so it renders inside the portal context and the trap.
+// In a debug build it hands the frame the crash probe, which trips the body's error
+// boundary for manual QA.
 const TITLE_ID = 'kcp-overlay-title';
 
 interface OverlayProps {
@@ -62,6 +66,7 @@ export function Overlay({ children }: OverlayProps) {
       titleId={TITLE_ID}
       active={isOpen}
       nodeRef={panelRef}
+      boundaryProbe={IS_DEBUG ? <CrashProbe /> : null}
       nodeAttributes={{
         role: 'dialog',
         'aria-modal': 'true',

@@ -8,13 +8,11 @@ import {
 import { QuarantineCard } from '@/features/plans/QuarantineCard';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PanelRecoveryCard } from '@/components/PanelRecoveryCard';
-import { IS_DEBUG } from '@/lib/env';
 import { PanelPortalContext } from './PanelPortalContext';
 import { Header } from './Header';
 import { SaveIndicator } from './SaveIndicator';
 import { Layout } from './Layout';
 import { ShortcutHelp } from './ShortcutHelp';
-import { CrashProbe } from './CrashProbe';
 import { useBottomNavShown } from './mobilePane';
 import { useShellChrome } from './ShellChromeContext';
 import { useTranslation } from './useTranslation';
@@ -51,6 +49,11 @@ interface PanelFrameProps {
   /** The wrapping root's placement and transition classes. */
   className: string;
   nodeAttributes?: PanelNodeAttributes;
+  /**
+   * A node the root renders inside the body's error boundary, ahead of the body, such
+   * as the extension's debug crash probe, which the shared frame never imports.
+   */
+  boundaryProbe?: ReactNode;
   /** Layers that render above the panel body inside the panel node. */
   children?: ReactNode;
 }
@@ -61,6 +64,7 @@ export function PanelFrame({
   nodeRef,
   className,
   nodeAttributes,
+  boundaryProbe,
   children,
 }: PanelFrameProps) {
   const { t, language } = useTranslation();
@@ -105,7 +109,7 @@ export function PanelFrame({
             <PanelRecoveryCard t={t} body={errorBody} onReload={reset} />
           )}
         >
-          {IS_DEBUG ? <CrashProbe /> : null}
+          {boundaryProbe}
           <main
             className={`min-h-0 flex-1 overflow-hidden pr-(--kcp-safe-right) pl-(--kcp-safe-left) ${
               navShown ? '' : 'pb-(--kcp-safe-bottom)'
