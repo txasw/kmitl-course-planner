@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import { loadFixture } from '../../../tests/support/fixtures';
+import {
+  curriculumListSchema,
+  departmentListSchema,
+  facultyListSchema,
+  subjectOwnerListSchema,
+  teachTableResponseSchema,
+} from '../domain/schemas';
+import type { TeachTableQuery } from '../messaging/protocol';
+import { toSourceQuery } from '../planner/sourceQuery';
+import { buddhistYears, type Term } from '../routing/academicTerms';
+import {
+  ALL_OPTION,
+  CLASS_YEARS,
+  buildCategoryQuery,
+  buildClassQuery,
+  buildSubjectIdQuery,
+} from '../search/formState';
+import { teachTableParams } from './endpoints';
+import {
+  CLIENT_HEADER,
+  CLIENT_ID,
+  MAX_QUERY_LENGTH,
+  PROXY_ANSWERS,
+  PROXY_ERROR_CODES,
+  REFERENCE_PROXY_PATHS,
+  TEACH_TABLE_PROXY_PATH,
+  parseTeachTableQuery,
+} from './proxyContract';
+import { REFERENCE_NAMES } from './upstream';
+
+// 28 November 2026 in UTC, Buddhist year 2569, so the forms offer 2560 through 2570.
+const NOW = Date.UTC(2026, 10, 28, 12);
+
+const faculties = facultyListSchema.parse(loadFixture('faculty.capture.json'));
+const departments = departmentListSchema.parse(
+  loadFixture('department.capture.json'),
+);
+const curricula = curriculumListSchema.parse(
+  loadFixture('curriculum.level1.capture.json'),
+);
+const owners = subjectOwnerListSchema.parse(
+  loadFixture('subject-owner.capture.json'),
+);
+const subjectIds = teachTableResponseSchema
+  .parse(loadFixture('teach-table.by_subject_id.capture.json'))
+  .flatMap((group) => group.teachtable)
+  .flatMap((type) => type.data)
+  .map((row) => row.subject_id);
+
+const TERM: Term = { year: '2569', semester: '1' };
+
+/** Every query the three search forms can build from the captured reference lists. */
+function builderQueries(): TeachTableQuery[] {
+  const queries: TeachTableQuery[] = [];
+  for (const classYear of CLASS_YEARS) {
+    for (const department of departments) {
+      queries.push(
+        buildClassQuery(TERM, {
+          faculty: department.faculty_id,
+          department: department.department_id,
+          curriculum: ALL_OPTION,
+          classYear,
+        }),
+      );
+    }
+  }
+  for (const curriculum of curricula) {
+    queries.push(
+      buildClassQuery(TERM, {
+        faculty: curriculum.FACULTY_ID,
+        department: '05',
+        curriculum: curriculum.REGISTRAR_CURRICULUM2_ID,
+        classYear: '1',
+      }),
+    );
+  }
+  for (const subjectId of subjectIds) {
+    queries.push(buildSubjectIdQuery(TERM, { subjectId }));
+  }
+  for (const owner of owners) {
+    for (const faculty of [ALL_OPTION, ...faculties.map((f) => f.FACULTY_ID)]) {
+      queries.push(
+        buildCategoryQuery(TERM, {
+          faculty,
+          subjectOwner: owner.TEACH_TABLE_SUBJECT_OWNER_ID,
+        }),
+      );
+    }
+  }
+  return queries;
+}
+
+function search(params: Record<string, string>): string {
+  return `?${new URLSearchParams(params).toString()}`;
+}
+
+const OWNER_SEARCH = {
+  mode: 'by_subject_owner_id',
+  selected_year: '2569',
+  selected_semester: '1',
+  search_all_faculty: 'true',
+  selected_subject_owner_id: '32',
+};
+
+describe('parseTeachTableQuery', () => {
+  it('accepts every query the search forms build over the captured lists', () => {
+    const queries = builderQueries();
+    expect(queries.length).toBeGreaterThan(500);
+    for (const query of queries) {
+      const params = teachTableParams(query);
+      expect(parseTeachTableQuery(search(params), NOW)).toEqual({
+        ok: true,
+        params,
+      });
+    }
+  });
+
+  it('accepts the params a plan stores for replay', () => {
+    for (const query of builderQueries()) {
+      const { params } = toSourceQuery(query);
+      expect(parseTeachTableQuery(search(params), NOW).ok).toBe(true);
+    }
+  });
+
+  it('accepts every year the forms offer, and no later year', () => {
+    for (const year of buddhistYears(2569)) {
+      const result = parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_year: year }),
+        NOW,
+      );
+      expect(result.ok).toBe(true);
+    }
+    expect(
+      parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_year: '2571' }),
+        NOW,
+      ),
+    ).toEqual({ ok: false, field: 'selected_year' });
+    expect(
+      parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_year: '2559' }),
+        NOW,
+      ),
+    ).toEqual({ ok: false, field: 'selected_year' });
+  });
+
+  it('turns the newest year with the calendar in Bangkok', () => {
+    const newYearInBangkok = Date.UTC(2026, 11, 31, 18);
+    expect(
+      parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_year: '2571' }),
+        newYearInBangkok,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('refuses each smuggling vector before any upstream address is built', () => {
+    const owner = (value: string) =>
+      `?mode=by_subject_owner_id&selected_year=2569&selected_semester=1` +
+      `&search_all_faculty=true&selected_subject_owner_id=${value}`;
+    const field = { ok: false, field: 'selected_subject_owner_id' };
+    expect(
+      parseTeachTableQuery(owner('32%26function%3Dget-reference'), NOW),
+    ).toEqual(field);
+    expect(parseTeachTableQuery(owner('32%23'), NOW)).toEqual(field);
+    expect(parseTeachTableQuery(owner('3+2'), NOW)).toEqual(field);
+    expect(parseTeachTableQuery(owner('32%00'), NOW)).toEqual(field);
+    expect(parseTeachTableQuery(owner('3%202'), NOW)).toEqual(field);
+    const query = { ok: false, field: 'query' };
+    expect(parseTeachTableQuery(owner('32&selected_semester=2'), NOW)).toEqual(
+      query,
+    );
+    expect(
+      parseTeachTableQuery(owner('32&function=get-reference'), NOW),
+    ).toEqual(query);
+    expect(
+      parseTeachTableQuery(owner('32&%66unction=get-reference'), NOW),
+    ).toEqual(query);
+  });
+
+  it('refuses an empty value, an overlong query, and a missing or unknown mode', () => {
+    expect(
+      parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_subject_owner_id: '' }),
+        NOW,
+      ),
+    ).toEqual({ ok: false, field: 'query' });
+    expect(
+      parseTeachTableQuery(
+        `${search(OWNER_SEARCH)}&x=${'1'.repeat(MAX_QUERY_LENGTH)}`,
+        NOW,
+      ),
+    ).toEqual({ ok: false, field: 'query' });
+    expect(parseTeachTableQuery('', NOW)).toEqual({
+      ok: false,
+      field: 'mode',
+    });
+    expect(
+      parseTeachTableQuery(search({ ...OWNER_SEARCH, mode: 'by_room' }), NOW),
+    ).toEqual({ ok: false, field: 'mode' });
+  });
+
+  it('names a missing required key, and allows the optional faculty to be absent', () => {
+    const withoutOwner: Record<string, string> = { ...OWNER_SEARCH };
+    delete withoutOwner.selected_subject_owner_id;
+    expect(parseTeachTableQuery(search(withoutOwner), NOW)).toEqual({
+      ok: false,
+      field: 'selected_subject_owner_id',
+    });
+    expect(
+      parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_faculty: '01' }),
+        NOW,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('refuses a key that belongs to another mode', () => {
+    expect(
+      parseTeachTableQuery(
+        search({ ...OWNER_SEARCH, selected_subject_id: '90641007' }),
+        NOW,
+      ),
+    ).toEqual({ ok: false, field: 'query' });
+  });
+});
+
+describe('proxy routes and answers', () => {
+  it('names one path per reference list and one for the teach table', () => {
+    const paths = REFERENCE_NAMES.map((name) => REFERENCE_PROXY_PATHS[name]);
+    expect(paths).toEqual([
+      '/api/ref/faculty',
+      '/api/ref/department',
+      '/api/ref/curriculum',
+      '/api/ref/subject-owner',
+      '/api/ref/current-term',
+    ]);
+    expect(TEACH_TABLE_PROXY_PATH).toBe('/api/teach-table');
+    expect(`${CLIENT_HEADER}: ${CLIENT_ID}`).toBe('KCP-Client: web-1');
+  });
+
+  it('answers every try later case with a 429 and only a first failure with a 502', () => {
+    const answers = Object.values(PROXY_ANSWERS);
+    expect(answers.map((answer) => answer.status)).toEqual([
+      400, 400, 403, 404, 405, 429, 429, 500, 502,
+    ]);
+    expect(PROXY_ANSWERS.busy).toEqual({ status: 429, error: 'busy' });
+    expect(PROXY_ANSWERS.unavailableLater).toEqual({
+      status: 429,
+      error: 'unavailable',
+    });
+    expect(PROXY_ANSWERS.upstreamFailed).toEqual({
+      status: 502,
+      error: 'unavailable',
+    });
+    expect(new Set(answers.map((answer) => answer.error))).toEqual(
+      new Set(PROXY_ERROR_CODES),
+    );
+  });
+});
