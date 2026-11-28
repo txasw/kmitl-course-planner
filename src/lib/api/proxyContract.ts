@@ -169,17 +169,22 @@ export function parseTeachTableQuery(
   nowMs: number,
 ): TeachTableParamsResult {
   const raw = search.startsWith('?') ? search.slice(1) : search;
-  if (raw.length > MAX_QUERY_LENGTH) {
+  // URLSearchParams drops one more leading question mark, so a second one is refused
+  // here rather than read as the start of the query.
+  if (raw.length > MAX_QUERY_LENGTH || raw.startsWith('?')) {
     return REFUSED_QUERY;
   }
-  const params: Record<string, string> = {};
+  // A Map holds every key as data, so a key such as __proto__ is never swallowed by
+  // the prototype setter and reaches the strict schema, which refuses it.
+  const entries = new Map<string, string>();
   for (const [key, value] of new URLSearchParams(raw)) {
-    if (Object.hasOwn(params, key) || value === '') {
+    if (entries.has(key) || value === '') {
       return REFUSED_QUERY;
     }
-    params[key] = value;
+    entries.set(key, value);
   }
-  const schema = MODE_SCHEMAS.get(params.mode ?? '');
+  const params: Record<string, string> = Object.fromEntries(entries);
+  const schema = MODE_SCHEMAS.get(entries.get('mode') ?? '');
   if (schema === undefined) {
     return { ok: false, field: 'mode' };
   }
