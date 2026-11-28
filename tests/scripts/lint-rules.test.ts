@@ -473,6 +473,30 @@ describe('the Worker boundary', () => {
     }
   });
 
+  it('lets only a workerd test read the runtime test modules', async () => {
+    const runtimeImports = [
+      'import { env } from "cloudflare:workers";',
+      'import { createExecutionContext } from "cloudflare:test";',
+    ];
+    for (const source of runtimeImports) {
+      expect(await messagesFor('worker/edge.runtime.test.ts', source)).toEqual(
+        [],
+      );
+      for (const file of ['worker/handler.ts', 'worker/handler.test.ts']) {
+        const messages = await messagesFor(file, source);
+        expect(messages.join(' ')).toMatch(NO_IMPORT);
+      }
+    }
+    for (const source of [
+      'import { readFileSync } from "node:fs";',
+      'import { connect } from "cloudflare:sockets";',
+      'import { x } from "../src/lib/contract/auditor";',
+    ]) {
+      const messages = await messagesFor('worker/edge.runtime.test.ts', source);
+      expect(messages.join(' ')).toMatch(NO_IMPORT);
+    }
+  });
+
   it('keeps fetch to the egress module', async () => {
     for (const source of [
       'fetch("https://example.test/");',
