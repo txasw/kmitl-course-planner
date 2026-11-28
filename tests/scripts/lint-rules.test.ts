@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ESLint, Linter } from 'eslint';
+import { resolve } from 'node:path';
 import tseslint from 'typescript-eslint';
+import { kcpPlugin } from '../../scripts/lint/webImportRule.mjs';
 
 // The guards of ADR-0075 live in the lint config, so this test asserts they apply where
 // they must and fires them on small sources. The rule settings are read from the
@@ -339,6 +341,7 @@ describe('the registration code boundary', () => {
     'src/features/catalog/CatalogPanel.tsx',
     'src/lib/messaging/protocol.ts',
     'src/lib/api/gateway.ts',
+    'src/features/web/WebFrame.tsx',
     'src/web/main.tsx',
   ])('keeps registration code out of %s', async (file) => {
     for (const source of REGIS_SOURCES) {
@@ -415,6 +418,80 @@ describe('the product side of the Worker boundary', () => {
         'import { useWorkerHandshake } from "./useWorkerHandshake";',
       ),
     ).toEqual([]);
+  });
+});
+
+// The web app's own modules stay out of every other product module, so a web only
+// module cannot enter the extension graph (ADR-0080). The rule resolves a specifier
+// against the importing file, so the samples run with the file's real path.
+describe('the web app boundary', () => {
+  const RULE = 'kcp/no-web-import';
+  const NO_WEB = /Only the web app imports its modules under src\/web/;
+  const repository = process.cwd();
+
+  async function webMessagesFor(file: string, source: string) {
+    const setting = (await rulesFor(file))[RULE];
+    if (setting === undefined) return [];
+    const linter = new Linter({ cwd: repository });
+    return linter
+      .verify(
+        source,
+        [
+          {
+            files: ['**/*.{ts,tsx}'],
+            languageOptions: { parser: tseslint.parser, sourceType: 'module' },
+            plugins: { kcp: kcpPlugin },
+            rules: { [RULE]: setting },
+          },
+        ],
+        resolve(repository, file),
+      )
+      .map((message) => message.message);
+  }
+
+  it.each([
+    [
+      'src/features/shell/uiStore.ts',
+      'import { webChrome } from "@/web/webChrome";',
+    ],
+    [
+      'src/entrypoints/regis.content/extensionChrome.ts',
+      'import { webChrome } from "~/web/webChrome";',
+    ],
+    [
+      'src/features/web/WebFrame.tsx',
+      'import { WebApp } from "../../web/WebApp";',
+    ],
+    [
+      'src/lib/api/gateway.ts',
+      'export { createWebSend } from "../../web/webSend";',
+    ],
+    ['src/features/shell/Header.tsx', 'export * from "@@/src/web/main";'],
+    ['src/features/shell/Header.tsx', 'void import("@/web/main");'],
+    ['src/lib/env.ts', 'import "../web/page.css?inline";'],
+    [
+      'src/features/plans/planStore.test.ts',
+      'import type { X } from "@/web/WebApp";',
+    ],
+  ])('refuses an import of src/web in %s', async (file, source) => {
+    expect((await webMessagesFor(file, source)).join(' ')).toMatch(NO_WEB);
+  });
+
+  it.each([
+    [
+      'src/features/shell/Header.tsx',
+      'import { WebFrame } from "../web/WebFrame";',
+    ],
+    [
+      'src/features/shell/Header.tsx',
+      'import { x } from "@/features/web/WebFrame";',
+    ],
+    ['src/lib/storage/repo.ts', 'import { x } from "../web/installTarget";'],
+    ['src/web/main.tsx', 'import { WebApp } from "./WebApp";'],
+    ['src/web/WebApp.test.tsx', 'import { webChrome } from "@/web/webChrome";'],
+    ['src/features/shell/Header.tsx', 'import { webkit } from "web";'],
+  ])('allows %s to import %s', async (file, source) => {
+    expect(await webMessagesFor(file, source)).toEqual([]);
   });
 });
 

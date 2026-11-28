@@ -4,7 +4,9 @@ import reactPlugin from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
+import { fileURLToPath } from 'node:url';
 import globals from 'globals';
+import { kcpPlugin } from './scripts/lint/webImportRule.mjs';
 
 const NO_FETCH = 'Network egress must go through the background gateway.';
 const NO_HTML = 'Injecting HTML is forbidden; render through React nodes.';
@@ -157,7 +159,7 @@ const HOST_EGRESS_PATTERNS = [
 ];
 
 // The shared shell, plan, search, planner, and catalog modules, the core message protocol,
-// the gateway, and the web app stay free of registration code, so the web build reaches
+// the gateway, the web frame, and the web app stay free of registration code, so the web build reaches
 // none of it: the helper fills the slots they read instead (ADR-0080). A type import
 // carries no code and stays allowed.
 const NO_REGIS =
@@ -175,6 +177,7 @@ const REGIS_FREE = [
   'src/features/catalog/**/*.{ts,tsx}',
   'src/lib/messaging/protocol.ts',
   'src/lib/api/**/*.{ts,tsx}',
+  'src/features/web/**/*.{ts,tsx}',
   'src/web/**/*.{ts,tsx}',
 ];
 const REGIS_EXCEPTIONS = [
@@ -456,6 +459,21 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [NO_SRC_WORKER] }],
+    },
+  },
+
+  // Only the web app imports its own modules, so none of them can enter the extension
+  // graph. The rule resolves each specifier first, since a relative path to src/web/ and
+  // one to src/features/web/ can read alike.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/web/**'],
+    plugins: { kcp: kcpPlugin },
+    rules: {
+      'kcp/no-web-import': [
+        'error',
+        { root: fileURLToPath(new URL('.', import.meta.url)) },
+      ],
     },
   },
 
