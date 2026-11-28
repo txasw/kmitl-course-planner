@@ -28,8 +28,15 @@ export type ReferenceName = (typeof REFERENCE_NAMES)[number];
 
 export interface ReferenceUpstream {
   /** The function name the request log and the audit context report. */
-  functionName: string;
-  url: string;
+  readonly functionName: string;
+  readonly url: string;
+}
+
+function referenceUpstream(
+  functionName: string,
+  url: string,
+): ReferenceUpstream {
+  return Object.freeze({ functionName, url });
 }
 
 function subjectOwnerUrl(): string {
@@ -55,26 +62,28 @@ function subjectOwnerUrl(): string {
 
 // The current registration term lives on the regis host beside the teach table, not
 // on the reference host. Level 1 is the bachelor level the curriculum list also uses.
+// The table and each entry are frozen, because the proxy's egress allowlist and the
+// client path mapping both read these addresses.
 export const REFERENCE_UPSTREAMS: Readonly<
   Record<ReferenceName, ReferenceUpstream>
 > = Object.freeze({
-  faculty: {
-    functionName: 'get-faculty',
-    url: `${API_ORIGIN}/faculty/?function=get-faculty`,
-  },
-  department: {
-    functionName: 'get-registrar-department',
-    url: `${API_ORIGIN}/department/?function=get-registrar-department`,
-  },
-  curriculum: {
-    functionName: 'get-curriculum',
-    url: `${API_ORIGIN}/curriculum/?function=get-curriculum&LEVEL_ID=1`,
-  },
-  subjectOwner: { functionName: 'get-reference', url: subjectOwnerUrl() },
-  currentTerm: {
-    functionName: 'get-year-semester-now',
-    url: `${REGIS_API_BASE}?function=get-year-semester-now&level_id=1`,
-  },
+  faculty: referenceUpstream(
+    'get-faculty',
+    `${API_ORIGIN}/faculty/?function=get-faculty`,
+  ),
+  department: referenceUpstream(
+    'get-registrar-department',
+    `${API_ORIGIN}/department/?function=get-registrar-department`,
+  ),
+  curriculum: referenceUpstream(
+    'get-curriculum',
+    `${API_ORIGIN}/curriculum/?function=get-curriculum&LEVEL_ID=1`,
+  ),
+  subjectOwner: referenceUpstream('get-reference', subjectOwnerUrl()),
+  currentTerm: referenceUpstream(
+    'get-year-semester-now',
+    `${REGIS_API_BASE}?function=get-year-semester-now&level_id=1`,
+  ),
 });
 
 /**

@@ -43,6 +43,13 @@ describe('reference upstreams', () => {
     }
   });
 
+  it('freezes the table and every entry', () => {
+    expect(Object.isFrozen(REFERENCE_UPSTREAMS)).toBe(true);
+    for (const name of REFERENCE_NAMES) {
+      expect(Object.isFrozen(REFERENCE_UPSTREAMS[name])).toBe(true);
+    }
+  });
+
   it('names exactly the read functions the addresses call', () => {
     expect(
       REFERENCE_NAMES.map((name) => REFERENCE_UPSTREAMS[name].functionName),
