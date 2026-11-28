@@ -208,10 +208,12 @@ describe('WebNotices storage and stale tab notices', () => {
       staleTabStore.getState().markStale();
     });
     expect(
-      screen.getByText('มี KCP รุ่นใหม่กว่าเปิดอยู่ในแท็บอื่น โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ'),
+      screen.getByText(
+        'KCP เวอร์ชันอื่นเปิดตารางของคุณในเบราว์เซอร์นี้แล้ว หน้านี้จึงบันทึกต่อไม่ได้ โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ',
+      ),
     ).toBeInTheDocument();
     expect(statusStore.getState().line?.text).toBe(
-      'มี KCP รุ่นใหม่กว่าเปิดอยู่ในแท็บอื่น โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ',
+      'KCP เวอร์ชันอื่นเปิดตารางของคุณในเบราว์เซอร์นี้แล้ว หน้านี้จึงบันทึกต่อไม่ได้ โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ',
     );
     expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
     expect(screen.queryByText(DISCLAIMER)).not.toBeInTheDocument();

@@ -9,7 +9,8 @@ import {
 import { uiStore } from '@/features/shell/uiStore';
 import { StaleTabNotice } from './StaleTabNotice';
 
-const BODY = 'มี KCP รุ่นใหม่กว่าเปิดอยู่ในแท็บอื่น โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ';
+const BODY =
+  'KCP เวอร์ชันอื่นเปิดตารางของคุณในเบราว์เซอร์นี้แล้ว หน้านี้จึงบันทึกต่อไม่ได้ โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ';
 
 afterEach(() => {
   cleanup();
@@ -44,7 +45,7 @@ describe('StaleTabNotice', () => {
     render(<StaleTabNotice onReload={vi.fn()} />);
     expect(
       screen.getByText(
-        'A newer version of KCP is open in another tab. Reload this page to keep editing.',
+        'Another version of KCP has opened your plans in this browser, so this page can no longer save them. Reload this page to keep editing.',
       ),
     ).toBeInTheDocument();
     expect(
