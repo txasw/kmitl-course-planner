@@ -67,6 +67,12 @@ vi.mock('@/lib/utils/download', () => ({ downloadBlob: vi.fn() }));
 
 const posterRef: RefObject<HTMLDivElement | null> = { current: null };
 
+// jsdom has no ClipboardItem, so a copy test stands in one that keeps the items it was given,
+// which lets a test read what the write received.
+class FakeClipboardItem {
+  constructor(readonly items: Record<string, unknown>) {}
+}
+
 // The verification status in the toolbar reads the search deps for its retry send.
 function renderToolbar(
   displayOptions: DisplayOptions = DEFAULT_DISPLAY_OPTIONS,
@@ -294,8 +300,11 @@ describe('PreviewToolbar', () => {
   });
 
   it('marks only the running action busy, which keeps its full color while the rest dim', () => {
-    vi.stubGlobal('ClipboardItem', {});
-    vi.stubGlobal('navigator', { clipboard: { write: vi.fn() } });
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    // The write waits on the capture, which never finishes here.
+    vi.stubGlobal('navigator', {
+      clipboard: { write: vi.fn(() => new Promise<void>(() => undefined)) },
+    });
     vi.mocked(capturePng).mockReturnValue(new Promise<Blob>(() => undefined));
     renderToolbar(DEFAULT_DISPLAY_OPTIONS, buildExamSchedule([]), {
       current: document.createElement('div'),
@@ -312,6 +321,63 @@ describe('PreviewToolbar', () => {
     expect(
       screen.getByRole('button', { name: 'ดาวน์โหลด PNG' }),
     ).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('writes the clipboard within the press, with the capture still running', async () => {
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    let written: unknown;
+    const write = vi.fn((items: FakeClipboardItem[]) => {
+      written = items[0]?.items['image/png'];
+      return Promise.resolve(written).then(() => undefined);
+    });
+    vi.stubGlobal('navigator', { clipboard: { write } });
+    let finish: (blob: Blob) => void = () => undefined;
+    const capture = new Promise<Blob>((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(capturePng).mockReturnValue(capture);
+    renderToolbar(DEFAULT_DISPLAY_OPTIONS, buildExamSchedule([]), {
+      current: document.createElement('div'),
+    });
+
+    toastStore.getState().dismiss();
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' }));
+    // The write ran before the press returned, so no task or microtask came between them,
+    // and its item carries the capture itself rather than a finished image.
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(written).toBe(capture);
+    expect(toastStore.getState().toast).toBeNull();
+
+    await act(async () => {
+      finish(new Blob(['png'], { type: 'image/png' }));
+      await capture;
+    });
+    expect(toastStore.getState().toast?.message).toBe('คัดลอกรูปภาพแล้ว');
+    expect(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' })).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    );
+  });
+
+  it('reports a copy the clipboard refuses and frees the toolbar', async () => {
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    const write = vi.fn(() => Promise.reject(new Error('refused')));
+    vi.stubGlobal('navigator', { clipboard: { write } });
+    vi.mocked(capturePng).mockRejectedValue(new Error('no image'));
+    renderToolbar(DEFAULT_DISPLAY_OPTIONS, buildExamSchedule([]), {
+      current: document.createElement('div'),
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' }));
+      await Promise.resolve();
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(toastStore.getState().toast?.message).toBe('ส่งออกรูปภาพไม่สำเร็จ');
+    expect(screen.getByRole('button', { name: 'คัดลอกรูปภาพ' })).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    );
   });
 
   it('holds the copy as text action busy until the clipboard answers', async () => {
