@@ -386,11 +386,13 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
 
-  // The content script and feature UI never touch the network directly.
+  // The content script, the feature UI, and the web app never touch the network
+  // directly. The web app's only fetch is the gateway's, which the proxy fetch wraps.
   {
     files: [
       'src/entrypoints/regis.content/**/*.{ts,tsx}',
       'src/features/**/*.{ts,tsx}',
+      'src/web/**/*.{ts,tsx}',
     ],
     rules: {
       'no-restricted-globals': [

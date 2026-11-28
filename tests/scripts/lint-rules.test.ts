@@ -76,12 +76,19 @@ describe('the web storage guard', () => {
     }
   });
 
-  it('keeps the network guard beside it in the feature code', async () => {
-    const messages = await messagesFor(
-      'src/features/search/SearchForm.tsx',
+  it.each([
+    'src/features/search/SearchForm.tsx',
+    'src/features/web/WebFrame.tsx',
+    'src/web/main.tsx',
+    'src/web/webSend.ts',
+  ])('keeps the network guard beside it in %s', async (file) => {
+    for (const source of [
       'fetch("https://example.com");',
-    );
-    expect(messages.join(' ')).toMatch(/background gateway/);
+      'globalThis.fetch("https://example.com");',
+    ]) {
+      const messages = await messagesFor(file, source);
+      expect(messages.join(' ')).toMatch(/background gateway/);
+    }
   });
 });
 

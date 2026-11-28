@@ -9,6 +9,7 @@ import './zodConfig';
 const ENTRYPOINTS = [
   'src/entrypoints/background.ts',
   'src/entrypoints/regis.content/index.tsx',
+  'src/web/main.tsx',
 ];
 
 function firstImport(path: string): string | undefined {
