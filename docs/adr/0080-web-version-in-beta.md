@@ -183,8 +183,9 @@ documentation; it is checked before launch, and the launch waits for a separate 
 available.
 
 Every answer that means try later is a 429 with `Retry-After`, with the body `busy` or
-`unavailable`: a limit, the breaker, the kill switch, a remembered failure, an upstream 429, and an
-upstream timeout. The shared client never retries a 4xx, so a busy answer costs one request, and a
+`unavailable`: a limit, the breaker, the kill switch, a remembered failure, an upstream 429, an
+upstream timeout, and a fault inside the Worker, such as a binding call that rejects, which still
+carries the API headers. The shared client never retries a 4xx, so a busy answer costs one request, and a
 new shared message says the course service is busy or not answering. Only a first upstream failure
 answers 502, which the client retries twice; those retries meet the remembered failure. A bad
 parameter answers 400 with the field name and the fixed text `invalid`. An upstream field error
