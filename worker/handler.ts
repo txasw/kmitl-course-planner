@@ -1,17 +1,15 @@
 // The /api handler, version 1 of the proxy contract. It refuses in a fixed order: a
 // method other than GET, a path that is not a route, a request without the client
-// header or from another site, and a query the contract refuses. A fresh edge copy is
-// then served as it was stored, and a search whose upstream failed in the last 15
-// seconds answers unavailable at once. Only then does it build the upstream address from
-// constants and checked values, fetch it through the egress allowlist, and classify the
-// answer. The upstream's own headers are dropped, the body is served and kept only when
-// it passes its route's check, and every other outcome is one of the contract's JSON
-// answers. The Worker never retries; a first upstream failure is a 502 the client
-// retries, which then meets the remembered failure, and an upstream that asked to wait
-// or timed out is a 429 the client does not retry.
+// header or from another site, and a query the contract refuses. The owner's kill
+// switch then stops every call when it is off. A fresh edge copy is served as it was
+// stored; past that point every request is a miss. In cache only mode a miss answers
+// busy, a failure remembered for the search answers unavailable, and a miss must fit
+// the per client limit, then the location budget, then the per search limit. A miss
+// over the per search limit reads the cache at growing intervals for the copy another
+// request is fetching, until the route's upstream timeout, and then answers busy. Only
+// a miss that passes all of this reaches the upstream.
 
 import { CLIENT_HEADER, CLIENT_ID } from '../src/lib/api/proxyContract';
-import { passesCheck, readCapped } from './body';
 import {
   cacheKeyOf,
   freshEntry,
@@ -22,34 +20,43 @@ import {
   storeEntry,
   type EdgeCache,
 } from './edgeCache';
-import { EgressRefusedError, type Egress } from './egress';
+import type { Egress } from './egress';
+import { upstreamModeOf, type ApiEnv } from './env';
 import {
   badRequest,
-  egressRefused,
+  busy,
   forbidden,
   methodNotAllowed,
   notFound,
   unavailable,
-  upstreamFailed,
-  upstreamRejected,
 } from './errors';
+import { exchange, type Outcome } from './exchange';
 import { apiHeaders } from './headers';
+import {
+  KEY_RETRY_AFTER_SECONDS,
+  LIMIT_RETRY_AFTER_SECONDS,
+  pollWaits,
+  withinKeyLimit,
+  withinMissLimits,
+} from './limits';
 import { upstreamFor } from './params';
 import { routeFor, type Route } from './routes';
 
 /** The only origin a browser request may name, the site that serves the web app. */
 const SITE_ORIGIN = 'https://kcp.cecs.sh';
 
-/** The cap on an upstream field error body, which holds a few short messages. */
-const ERROR_BODY_CAP_BYTES = 16 * 1024;
+/** How long a client waits while the owner keeps upstream traffic off. */
+const OFF_RETRY_AFTER_SECONDS = 60;
 
 export interface HandlerDeps {
   readonly egress: Egress;
   readonly now: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
 }
 
-/** What one request runs with: the edge cache and the runtime's wait for late work. */
+/** What one request runs with: its environment, the edge cache, and late work. */
 export interface RequestContext {
+  readonly env: ApiEnv;
   readonly cache: EdgeCache;
   readonly waitUntil: (promise: Promise<unknown>) => void;
 }
@@ -65,79 +72,6 @@ function isOwnClient(headers: Headers): boolean {
     (site === null || site === 'same-origin') &&
     (origin === null || origin === SITE_ORIGIN)
   );
-}
-
-// What an upstream exchange came to: a body to serve and keep, an answer to pass on
-// as it is, or a failure that is remembered for the search before it is answered.
-type Outcome =
-  | { readonly kind: 'copy'; readonly bytes: Uint8Array<ArrayBuffer> }
-  | { readonly kind: 'answer'; readonly response: Response }
-  | { readonly kind: 'failure'; readonly response: Response };
-
-function failure(response: Response): Outcome {
-  return { kind: 'failure', response };
-}
-
-// A timeout is told by the handler's own signal, not by the shape of the error, because
-// the runtime may reject the fetch or error the body stream with a reason that is not an
-// Error, and a timeout answered as a 502 would be retried by the client. A client that
-// went away leaves nothing behind: no copy, no remembered failure.
-function thrownOutcome(
-  error: unknown,
-  timeout: AbortSignal,
-  client: AbortSignal,
-): Outcome {
-  if (error instanceof EgressRefusedError) {
-    return { kind: 'answer', response: egressRefused() };
-  }
-  if (client.aborted && !timeout.aborted) {
-    return { kind: 'answer', response: upstreamFailed() };
-  }
-  return failure(
-    timeout.aborted ? unavailable(NEGATIVE_TTL_SECONDS) : upstreamFailed(),
-  );
-}
-
-async function classify(
-  route: Route,
-  fieldKeys: ReadonlySet<string>,
-  response: Response,
-): Promise<Outcome> {
-  if (response.status === 200) {
-    const bytes = await readCapped(response, route.capBytes);
-    return bytes !== null && passesCheck(route, bytes)
-      ? { kind: 'copy', bytes }
-      : failure(upstreamFailed());
-  }
-  if (response.status === 400) {
-    const bytes = await readCapped(response, ERROR_BODY_CAP_BYTES);
-    const rejected = bytes === null ? null : upstreamRejected(bytes, fieldKeys);
-    return rejected === null
-      ? failure(upstreamFailed())
-      : { kind: 'answer', response: rejected };
-  }
-  await response.body?.cancel();
-  return failure(
-    response.status === 429
-      ? unavailable(NEGATIVE_TTL_SECONDS)
-      : upstreamFailed(),
-  );
-}
-
-async function exchange(
-  route: Route,
-  address: string,
-  fieldKeys: ReadonlySet<string>,
-  egress: Egress,
-  client: AbortSignal,
-): Promise<Outcome> {
-  const timeout = AbortSignal.timeout(route.timeoutMs);
-  try {
-    const response = await egress(address, AbortSignal.any([timeout, client]));
-    return await classify(route, fieldKeys, response);
-  } catch (error) {
-    return thrownOutcome(error, timeout, client);
-  }
 }
 
 // A copy is kept after the answer is sent, under the runtime's wait for late work. A
@@ -179,6 +113,25 @@ async function settle(
   }
 }
 
+// No request waits on a promise another request made, which the runtime forbids, so a
+// miss over the per search limit reads the cache for the copy instead. That costs
+// wait time, not CPU.
+async function awaitCopy(
+  route: Route,
+  cacheKey: string,
+  deps: HandlerDeps,
+  cache: EdgeCache,
+): Promise<Response> {
+  for (const wait of pollWaits(route.timeoutMs)) {
+    await deps.sleep(wait);
+    const copy = await freshEntry(cache, cacheKey, deps.now());
+    if (copy !== null) {
+      return servedCopy(copy.response);
+    }
+  }
+  return busy(KEY_RETRY_AFTER_SECONDS);
+}
+
 /** The handler for every request under /api. */
 export function createHandler(
   deps: HandlerDeps,
@@ -199,15 +152,29 @@ export function createHandler(
     if (!upstream.ok) {
       return badRequest(upstream.field);
     }
+    const { env, cache } = context;
+    const mode = upstreamModeOf(env.UPSTREAM_MODE);
+    if (mode === 'off') {
+      return unavailable(OFF_RETRY_AFTER_SECONDS);
+    }
     const cacheKey = cacheKeyOf(url.pathname, upstream.query);
-    const copy = await freshEntry(context.cache, cacheKey, deps.now());
+    const copy = await freshEntry(cache, cacheKey, deps.now());
     if (copy !== null) {
       return servedCopy(copy.response);
     }
-    if (
-      await hasFreshEntry(context.cache, negativeKeyOf(cacheKey), deps.now())
-    ) {
+    if (mode === 'cache-only') {
+      return busy(LIMIT_RETRY_AFTER_SECONDS);
+    }
+    if (await hasFreshEntry(cache, negativeKeyOf(cacheKey), deps.now())) {
       return unavailable(NEGATIVE_TTL_SECONDS);
+    }
+    if (
+      !(await withinMissLimits(env, request.headers.get('CF-Connecting-IP')))
+    ) {
+      return busy(LIMIT_RETRY_AFTER_SECONDS);
+    }
+    if (!(await withinKeyLimit(env, cacheKey))) {
+      return awaitCopy(route, cacheKey, deps, cache);
     }
     const outcome = await exchange(
       route,

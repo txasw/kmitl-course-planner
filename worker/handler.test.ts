@@ -2,23 +2,20 @@ import { describe, expect, it, vi, type MockInstance } from 'vitest';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
 import subjectIdLength from '../tests/fixtures/regressions/teach-table.subject-id-length.error.json?raw';
 import teachTable from '../tests/fixtures/teach-table.by_subject_id.capture.json?raw';
-import { createEgress, EgressRefusedError } from './egress';
-import { FakeCache, LateWork } from './fakes';
+import { EgressRefusedError } from './egress';
+import { FakeCache, fakeApiEnv, LateWork } from './fakes';
 import { createHandler } from './handler';
+import {
+  apiRequest,
+  createHarness,
+  NOW_MS,
+  OWNER_QUERY,
+  recordingFetch,
+  SITE,
+  SUBJECT_QUERY,
+  type Answer,
+} from './harness';
 
-// 2026-11-28 in UTC, inside Buddhist year 2569.
-const NOW_MS = Date.UTC(2026, 10, 28, 12);
-const SITE = 'https://kcp.cecs.sh';
-const OWN_CLIENT = { 'KCP-Client': 'web-1', 'Sec-Fetch-Site': 'same-origin' };
-
-const SUBJECT_QUERY =
-  '?mode=by_subject_id&selected_year=2569&selected_semester=1' +
-  '&search_all_faculty=true&search_all_department=true' +
-  '&search_all_curriculum=true&search_all_class_year=true' +
-  '&selected_subject_id=90641007';
-const OWNER_QUERY =
-  '?mode=by_subject_owner_id&selected_year=2569&selected_semester=1' +
-  '&selected_faculty=01&search_all_faculty=false&selected_subject_owner_id=32';
 const CLASS_QUERY =
   '?mode=by_class&selected_year=2569&selected_semester=1&selected_faculty=01' +
   '&selected_department=05&selected_curriculum=x&selected_class_year=0' +
@@ -34,42 +31,10 @@ const ROUTE_PATHS = [
   `/api/teach-table${SUBJECT_QUERY}`,
 ];
 
-type Answer = (request: Request) => Response | Promise<Response>;
-
 function setup(answer: Answer = () => new Response('[]')) {
-  const sent: Request[] = [];
-  const inner = vi.fn<typeof fetch>((input) => {
-    if (!(input instanceof Request)) {
-      return Promise.reject(new Error('the egress sends a Request'));
-    }
-    sent.push(input);
-    return Promise.resolve(answer(input));
-  });
-  const cache = new FakeCache();
-  const late = new LateWork();
-  const clock = { now: NOW_MS };
-  const run = createHandler({
-    egress: createEgress(inner, () => clock.now),
-    now: () => clock.now,
-  });
-  const handler = (request: Request) =>
-    run(request, { cache, waitUntil: late.waitUntil });
-  return { handler, inner, sent, cache, late, clock };
-}
-
-function apiRequest(
-  path: string,
-  init: {
-    method?: string;
-    headers?: Record<string, string>;
-    signal?: AbortSignal;
-  } = {},
-): Request {
-  return new Request(`${SITE}${path}`, {
-    method: init.method ?? 'GET',
-    headers: { ...OWN_CLIENT, ...init.headers },
-    ...(init.signal === undefined ? {} : { signal: init.signal }),
-  });
+  const recording = recordingFetch(answer);
+  const inner = vi.fn<typeof fetch>(recording.fetch);
+  return { ...createHarness(inner), inner, sent: recording.sent };
 }
 
 // This stub behaves as fetch does on abort: the call rejects with the signal's reason.
@@ -462,9 +427,11 @@ describe('the answer to any other upstream outcome', () => {
     const handler = createHandler({
       egress: (address) => Promise.reject(new EgressRefusedError(address)),
       now: () => NOW_MS,
+      sleep: () => Promise.resolve(),
     });
     const cache = new FakeCache();
     const response = await handler(apiRequest('/api/ref/faculty'), {
+      env: fakeApiEnv(() => NOW_MS),
       cache,
       waitUntil: new LateWork().waitUntil,
     });
@@ -610,9 +577,11 @@ describe('the remembered failure', () => {
     const handler = createHandler({
       egress: (address) => Promise.reject(new EgressRefusedError(address)),
       now: () => NOW_MS,
+      sleep: () => Promise.resolve(),
     });
     const cache = new FakeCache();
     await handler(apiRequest('/api/ref/faculty'), {
+      env: fakeApiEnv(() => NOW_MS),
       cache,
       waitUntil: new LateWork().waitUntil,
     });

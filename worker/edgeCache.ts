@@ -3,10 +3,10 @@
 // live, and a negative entry remembers an upstream failure for one search for 15
 // seconds. Keys are built from the route path and the checked parameters, never from
 // the request address, under a version segment that changes when the contract or the
-// meaning of a check does. Each entry records when it was written, and an entry past
-// its time to live is not served even if the cache still holds it. The served copy
-// carries the API headers only: no age or fill time, which on a cache shared between
-// visitors would tell one visitor that someone else made the same search.
+// meaning of a check does. Each entry records when it was written, and an entry past its time to
+// live is not served even if the cache still holds it. The served copy carries the API
+// headers only: no age or fill time, which on a cache shared between visitors would
+// tell one visitor that someone else made the same search.
 
 import { apiHeaders } from './headers';
 
