@@ -33,6 +33,15 @@ function addressOf(input: RequestInfo | URL): string {
   return input instanceof URL ? input.href : input.url;
 }
 
+// A Request input carries its own abort signal, which an init signal overrides as it
+// does for fetch itself, so the caller's abort reaches the proxy request either way.
+function signalOf(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): AbortSignal | null {
+  return init?.signal ?? (input instanceof Request ? input.signal : null);
+}
+
 /** The same origin proxy path for an upstream address, or null when it has none. */
 function proxyPathFor(address: string): string | null {
   const referencePath = REFERENCE_PATH_BY_URL.get(address);
@@ -60,7 +69,7 @@ export function createProxyFetch(inner: typeof fetch): typeof fetch {
     return inner(path, {
       method: 'GET',
       headers: { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_ID },
-      signal: init?.signal ?? null,
+      signal: signalOf(input, init),
     });
   };
 }

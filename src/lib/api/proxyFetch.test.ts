@@ -107,10 +107,17 @@ describe('createProxyFetch', () => {
     });
   });
 
-  it('reads the address of a Request input', async () => {
+  it('reads the address and the abort signal of a Request input', async () => {
     const { inner, fetchImpl } = proxied();
-    await fetchImpl(new Request(currentTermEndpoint.url));
+    const controller = new AbortController();
+    await fetchImpl(
+      new Request(currentTermEndpoint.url, { signal: controller.signal }),
+    );
     expect(calledPath(inner)).toBe('/api/ref/current-term');
+    const signal = inner.mock.calls[0]?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
   });
 
   it('answers a 403 for any other address without calling the network', async () => {
