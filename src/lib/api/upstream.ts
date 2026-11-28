@@ -86,16 +86,22 @@ export const REFERENCE_UPSTREAMS: Readonly<
   ),
 });
 
+const FUNCTION_KEY = 'function';
+
 /**
  * The teach table URL for a flat parameter map. The parameters follow the function in
- * the order given, so a caller that needs a canonical URL passes them sorted.
+ * the order given, so a caller that needs a canonical URL passes them sorted. A key
+ * named function is skipped, so whatever map reaches this builder, the URL names the
+ * teach table function and no other.
  */
 export function teachTableUpstreamUrl(
   params: Readonly<Record<string, string>>,
 ): string {
   const url = new URL(TEACH_TABLE_URL);
   for (const [key, value] of Object.entries(params)) {
-    url.searchParams.set(key, value);
+    if (key !== FUNCTION_KEY) {
+      url.searchParams.set(key, value);
+    }
   }
   return url.toString();
 }
@@ -114,7 +120,7 @@ export function teachTableUpstreamParams(
   } catch {
     return null;
   }
-  const functions = url.searchParams.getAll('function');
+  const functions = url.searchParams.getAll(FUNCTION_KEY);
   if (
     url.origin !== REGIS_ORIGIN ||
     url.pathname !== REGIS_API_PATH ||
@@ -125,6 +131,6 @@ export function teachTableUpstreamParams(
     return null;
   }
   const params = new URLSearchParams(url.searchParams);
-  params.delete('function');
+  params.delete(FUNCTION_KEY);
   return params;
 }

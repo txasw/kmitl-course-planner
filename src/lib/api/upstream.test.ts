@@ -90,6 +90,17 @@ describe('teachTableUpstreamUrl', () => {
       '32&function=get-reference#x',
     );
   });
+
+  it('never lets a key named function replace the teach table function', () => {
+    const address = teachTableUpstreamUrl({
+      ...OWNER_PARAMS,
+      function: 'regis-pre-regis',
+    });
+    expect(new URL(address).searchParams.getAll('function')).toEqual([
+      TEACH_TABLE_FUNCTION,
+    ]);
+    expect(address).toBe(teachTableUpstreamUrl(OWNER_PARAMS));
+  });
 });
 
 describe('teachTableUpstreamParams', () => {
