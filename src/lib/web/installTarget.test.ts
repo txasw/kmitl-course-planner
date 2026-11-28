@@ -5,8 +5,12 @@ interface Case {
   name: string;
   userAgent: string;
   userAgentData?: unknown;
+  maxTouchPoints?: number;
   target: InstallTarget | null;
 }
+
+const DESKTOP_LINUX_CHROME =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const CASES: readonly Case[] = [
   {
@@ -47,11 +51,35 @@ const CASES: readonly Case[] = [
     target: null,
   },
   {
+    // The desktop site sends the desktop Linux string with hints that say Linux and
+    // not mobile, so only the touch screen tells it from a computer.
     name: 'Chrome on Android asking for the desktop site',
-    userAgent:
-      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    userAgentData: { mobile: true },
+    userAgent: DESKTOP_LINUX_CHROME,
+    userAgentData: { mobile: false, platform: 'Linux' },
+    maxTouchPoints: 5,
     target: null,
+  },
+  {
+    name: 'desktop Chrome on Linux',
+    userAgent: DESKTOP_LINUX_CHROME,
+    userAgentData: { mobile: false, platform: 'Linux' },
+    target: 'chromium',
+  },
+  {
+    name: 'Chrome on a touch screen ChromeOS laptop',
+    userAgent:
+      'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    userAgentData: { mobile: false, platform: 'Chrome OS' },
+    maxTouchPoints: 10,
+    target: 'chromium',
+  },
+  {
+    name: 'Chrome on a touch screen Windows laptop',
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    userAgentData: { mobile: false, platform: 'Windows' },
+    maxTouchPoints: 10,
+    target: 'chromium',
   },
   {
     name: 'Firefox on Android',
@@ -88,24 +116,39 @@ const CASES: readonly Case[] = [
 ];
 
 describe('installTarget', () => {
-  it.each(CASES)('reads $name', ({ userAgent, userAgentData, target }) => {
-    expect(installTarget({ userAgent, userAgentData })).toBe(target);
-  });
+  it.each(CASES)(
+    'reads $name',
+    ({ userAgent, userAgentData, maxTouchPoints = 0, target }) => {
+      expect(installTarget({ userAgent, userAgentData, maxTouchPoints })).toBe(
+        target,
+      );
+    },
+  );
 
   it('counts malformed client hints as absent', () => {
     const userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     for (const userAgentData of [null, 'mobile', { mobile: 'yes' }, 1]) {
-      expect(installTarget({ userAgent, userAgentData })).toBe('chromium');
+      expect(
+        installTarget({ userAgent, userAgentData, maxTouchPoints: 0 }),
+      ).toBe('chromium');
     }
   });
 
   it('gives no target for an empty or unknown user agent', () => {
-    expect(installTarget({ userAgent: '', userAgentData: undefined })).toBe(
-      null,
-    );
     expect(
-      installTarget({ userAgent: 'curl/8.10.1', userAgentData: undefined }),
+      installTarget({
+        userAgent: '',
+        userAgentData: undefined,
+        maxTouchPoints: 0,
+      }),
+    ).toBe(null);
+    expect(
+      installTarget({
+        userAgent: 'curl/8.10.1',
+        userAgentData: undefined,
+        maxTouchPoints: 0,
+      }),
     ).toBe(null);
   });
 });

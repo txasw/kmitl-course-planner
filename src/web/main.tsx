@@ -74,6 +74,7 @@ async function boot(): Promise<void> {
       installTarget={installTarget({
         userAgent: navigator.userAgent,
         userAgentData,
+        maxTouchPoints: navigator.maxTouchPoints,
       })}
       reload={reloadPage}
       notices={createNoticeRepository(adapter)}
