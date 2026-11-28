@@ -8,6 +8,7 @@ import {
   recordingFetch,
   type Answer,
 } from './harness';
+import { clientKeyOf } from './limits';
 
 const FACULTY = '/api/ref/faculty';
 
@@ -105,9 +106,17 @@ describe('the miss limits', () => {
   it('counts a client by a salted hash, never by its address', async () => {
     const { handler, env } = setup();
     await handler(fromAddress(searchPath(0), '203.0.113.7'));
-    const [key] = env.UPSTREAM_CLIENT.keys;
-    expect(key).toMatch(/^[0-9a-f]{16}$/);
+    expect(env.UPSTREAM_CLIENT.keys).toEqual([
+      await clientKeyOf('test-salt', '203.0.113.7'),
+    ]);
     expect(env.UPSTREAM_BUDGET.keys).toEqual(['upstream']);
+    const counted = [
+      env.UPSTREAM_CLIENT,
+      env.UPSTREAM_BUDGET,
+      env.UPSTREAM_KEY,
+      env.UPSTREAM_FAILURES,
+    ].flatMap((binding) => binding.keys);
+    expect(counted.join(' ')).not.toContain('203.0.113.7');
   });
 
   it('answers a client past 40 misses a minute busy, and no other', async () => {

@@ -32,10 +32,12 @@ describe('normalizedClientAddress', () => {
 });
 
 describe('clientKeyOf', () => {
-  it('gives 16 hex digits that hold neither the salt nor the address', async () => {
+  it('gives 16 hex digits that change with the salt for one IPv4 address', async () => {
     const key = await clientKeyOf('salt', '203.0.113.7');
     expect(key).toMatch(/^[0-9a-f]{16}$/);
-    expect(key).not.toContain('203');
+    expect(await clientKeyOf('salt', '203.0.113.7')).toBe(key);
+    expect(await clientKeyOf('pepper', '203.0.113.7')).not.toBe(key);
+    expect(await clientKeyOf('salt', '203.0.113.8')).not.toBe(key);
   });
 
   it('gives one key for one /64 and another for another salt', async () => {
