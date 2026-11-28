@@ -1,7 +1,7 @@
 // The bindings and variables the Worker reads from its environment, checked at the
 // boundary like any other input. The assets binding serves the static site; the Worker
 // reaches it only for a missing file, since every other path outside /api is served
-// without it. The /api handler reads the three rate limit bindings, the salt of the
+// without it. The /api handler reads the four rate limit bindings, the salt of the
 // client key, and the owner's kill switch. A missing binding or salt is a deploy fault
 // and throws; the kill switch is a dashboard variable that may be absent.
 
@@ -46,6 +46,7 @@ const apiEnvSchema = z.object({
   UPSTREAM_CLIENT: rateLimit,
   UPSTREAM_BUDGET: rateLimit,
   UPSTREAM_KEY: rateLimit,
+  UPSTREAM_FAILURES: rateLimit,
   CLIENT_KEY_SALT: z.string().min(1),
   UPSTREAM_MODE: z.string().optional(),
 });

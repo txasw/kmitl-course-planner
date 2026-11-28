@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
 import { cacheKeyOf, storeEntry } from './edgeCache';
 import {
@@ -198,5 +198,127 @@ describe('a miss over the per search limit', () => {
     held.open();
     await Promise.all(pending);
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe('the breaker', () => {
+  it.each([
+    ['a 429', 429, '120', 429],
+    ['a 503', 503, '120', 502],
+  ])(
+    'opens at once on %s for the wait it asked',
+    async (_name, status, asked, answered) => {
+      const { handler, sent, clock } = setup(
+        () => new Response('', { status, headers: { 'Retry-After': asked } }),
+      );
+      expect((await handler(apiRequest(FACULTY))).status).toBe(answered);
+      const open = await handler(apiRequest('/api/ref/department'));
+      expect(open.status).toBe(429);
+      expect(open.headers.get('Retry-After')).toBe('120');
+      expect(await bodyOf(open)).toEqual({ error: 'unavailable' });
+      expect(sent).toHaveLength(1);
+      clock.now += 120_000;
+      await handler(apiRequest('/api/ref/department'));
+      expect(sent).toHaveLength(2);
+    },
+  );
+
+  it('opens for a minute past 10 counted failures, on several searches', async () => {
+    const { handler, sent, env, clock } = setup(
+      () => new Response('', { status: 500 }),
+    );
+    for (let index = 0; index < 11; index += 1) {
+      expect((await handler(apiRequest(searchPath(index)))).status).toBe(502);
+    }
+    expect(env.UPSTREAM_FAILURES.keys).toHaveLength(11);
+    const open = await handler(apiRequest(searchPath(11)));
+    expect(open.status).toBe(429);
+    expect(open.headers.get('Retry-After')).toBe('60');
+    expect(sent).toHaveLength(11);
+    clock.now += 60_000;
+    await handler(apiRequest(searchPath(12)));
+    expect(sent).toHaveLength(12);
+  });
+
+  it('stays closed at 10 counted failures', async () => {
+    const { handler, sent } = setup(() => new Response('', { status: 500 }));
+    for (let index = 0; index < 10; index += 1) {
+      await handler(apiRequest(searchPath(index)));
+    }
+    await handler(apiRequest(searchPath(10)));
+    expect(sent).toHaveLength(11);
+  });
+
+  it('still serves a copy while it is open', async () => {
+    const { handler, cache } = setup(() => new Response('', { status: 429 }));
+    await storeEntry(cache, cacheKeyOf(FACULTY, ''), faculty, 86_400, NOW_MS);
+    await handler(apiRequest('/api/ref/department'));
+    expect((await handler(apiRequest(FACULTY))).status).toBe(200);
+  });
+
+  it.each<[string, Answer]>([
+    ['a 500', () => new Response('', { status: 500 })],
+    [
+      'a network error',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ],
+  ])('counts %s', async (_name, answer) => {
+    const { handler, env } = setup(answer);
+    await handler(apiRequest(FACULTY));
+    expect(env.UPSTREAM_FAILURES.keys).toEqual(['failures']);
+  });
+
+  it('counts an upstream timeout', async () => {
+    const timer = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(timer.signal);
+    try {
+      const { handler, env } = setup((request) => {
+        const failed = new Promise<Response>((_resolve, reject) => {
+          request.signal.addEventListener('abort', () => {
+            reject(new Error('the wait ran out'));
+          });
+        });
+        timer.abort();
+        return failed;
+      });
+      expect((await handler(apiRequest(FACULTY))).status).toBe(429);
+      expect(env.UPSTREAM_FAILURES.keys).toEqual(['failures']);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it.each<[string, Answer]>([
+    ['a failed check', () => new Response('[{"FACULTY_ID":1}]')],
+    ['a redirect', () => new Response('', { status: 302 })],
+    ['another 4xx', () => new Response('', { status: 404 })],
+    ['a 400 without a field error', () => new Response('', { status: 400 })],
+    ['an upstream 429', () => new Response('', { status: 429 })],
+  ])('never counts %s', async (_name, answer) => {
+    const { handler, env } = setup(answer);
+    await handler(apiRequest(FACULTY));
+    expect(env.UPSTREAM_FAILURES.keys).toEqual([]);
+  });
+
+  it('counts one search once while its failure is remembered', async () => {
+    const held = gate();
+    let calls = 0;
+    const { handler, env } = setup(async () => {
+      calls += 1;
+      if (calls === 2) {
+        await held.opened;
+      }
+      return new Response('', { status: 500 });
+    });
+    const first = handler(apiRequest(FACULTY));
+    const second = handler(apiRequest(FACULTY));
+    expect((await first).status).toBe(502);
+    held.open();
+    expect((await second).status).toBe(502);
+    expect(env.UPSTREAM_FAILURES.keys).toHaveLength(1);
   });
 });
