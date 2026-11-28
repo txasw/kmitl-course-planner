@@ -133,13 +133,16 @@ const MODE_SCHEMAS: ReadonlyMap<string, z.ZodType> = new Map(
   ]),
 );
 
-// Students plan from Thailand, so the newest year the forms offer turns with the
-// calendar year in Bangkok, seven hours ahead of UTC, whatever clock checks it.
-const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+// The forms offer up to the next year of the device's own calendar, and a device may
+// keep any time zone. The newest year any zone can offer turns first at UTC+14, the
+// earliest New Year on Earth, so the bound follows that calendar and no form is
+// refused the year it offers, in whatever time zone it runs.
+const EARLIEST_ZONE_OFFSET_MS = 14 * 60 * 60 * 1000;
 
 function newestOfferedYear(nowMs: number): number {
   return (
-    toBuddhistYear(new Date(nowMs + BANGKOK_OFFSET_MS).getUTCFullYear()) + 1
+    toBuddhistYear(new Date(nowMs + EARLIEST_ZONE_OFFSET_MS).getUTCFullYear()) +
+    1
   );
 }
 

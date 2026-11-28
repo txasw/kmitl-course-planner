@@ -146,14 +146,17 @@ describe('parseTeachTableQuery', () => {
     ).toEqual({ ok: false, field: 'selected_year' });
   });
 
-  it('turns the newest year with the calendar in Bangkok', () => {
-    const newYearInBangkok = Date.UTC(2026, 11, 31, 18);
-    expect(
-      parseTeachTableQuery(
-        search({ ...OWNER_SEARCH, selected_year: '2571' }),
-        newYearInBangkok,
-      ).ok,
-    ).toBe(true);
+  it('turns the newest year at the earliest New Year of any zone', () => {
+    const nextYear = search({ ...OWNER_SEARCH, selected_year: '2571' });
+    // 31 December at 23:00 in UTC+14, still 2569 in every zone.
+    const lastHour = Date.UTC(2026, 11, 31, 9);
+    expect(parseTeachTableQuery(nextYear, lastHour).ok).toBe(false);
+    // New Year in UTC+14, while Bangkok still reads 31 December.
+    const firstNewYear = Date.UTC(2026, 11, 31, 10);
+    expect(parseTeachTableQuery(nextYear, firstNewYear).ok).toBe(true);
+    // 1 January 01:00 in UTC+9, whose form already offers 2571.
+    const tokyoNewYear = Date.UTC(2026, 11, 31, 16);
+    expect(parseTeachTableQuery(nextYear, tokyoNewYear).ok).toBe(true);
   });
 
   it('refuses each smuggling vector before any upstream address is built', () => {
