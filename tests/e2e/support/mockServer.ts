@@ -11,7 +11,11 @@ import { createServer, type Server } from 'node:https';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { generate } from 'selfsigned';
-import { denseCatalogJson } from './denseCatalog';
+import {
+  fixtureBody,
+  REFERENCE_FIXTURES,
+  teachTableAnswer,
+} from './apiFixtures';
 
 const FIXTURE_DIR = resolve(process.cwd(), 'tests/fixtures');
 const HOST_CHECK_REPLICA = resolve(
@@ -130,10 +134,6 @@ function periodCheck(host: string, url: URL): string | null {
 /** The longest a spec may ask the replica's eligibility read to take, in ms. */
 const ELIGIBILITY_WAIT_CAP = 10_000;
 
-function fixtureBody(name: string): string {
-  return readFileSync(resolve(FIXTURE_DIR, name), 'utf8');
-}
-
 // A minimal document on the regis origin is enough for the content script to
 // mount; the extension UI reads its data from the gateway, not the host DOM. The
 // device width viewport makes a mobile emulated run lay out at the device width
@@ -197,26 +197,21 @@ export async function startMockServer(): Promise<MockServer> {
         res.end(fixtureBody(name));
       };
 
-      const sendBody = (body: string): void => {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(body);
-      };
-
       if (host === 'api.reg.kmitl.ac.th') {
         if (fn === 'get-faculty') {
-          sendJson('faculty.capture.json');
+          sendJson(REFERENCE_FIXTURES.faculty);
           return;
         }
         if (fn === 'get-registrar-department') {
-          sendJson('department.capture.json');
+          sendJson(REFERENCE_FIXTURES.department);
           return;
         }
         if (fn === 'get-curriculum') {
-          sendJson('curriculum.level1.capture.json');
+          sendJson(REFERENCE_FIXTURES.curriculum);
           return;
         }
         if (fn === 'get-reference') {
-          sendJson('subject-owner.capture.json');
+          sendJson(REFERENCE_FIXTURES.subjectOwner);
           return;
         }
       }
@@ -227,7 +222,7 @@ export async function startMockServer(): Promise<MockServer> {
           // It is answered before the failure flag, which targets teach table
           // queries, so the default term is the same in every spec.
           if (fn === 'get-year-semester-now') {
-            sendJson('year-semester-now.capture.json');
+            sendJson(REFERENCE_FIXTURES.currentTerm);
             return;
           }
           if (apiFailure) {
@@ -242,95 +237,9 @@ export async function startMockServer(): Promise<MockServer> {
             res.end('{"error":"unavailable"}');
             return;
           }
-          // Mirror the real API: a present but empty selected_class_year is
-          // rejected as "not integer". Absent (by_subject_id) or 0 is accepted.
-          if (url.searchParams.get('selected_class_year') === '') {
-            res.writeHead(400, { 'content-type': 'application/json' });
-            res.end(
-              fixtureBody(
-                'regressions/teach-table.class-year-empty.error.json',
-              ),
-            );
-            return;
-          }
-          // The by_class all curricula query returns a broader result that
-          // includes unscheduled rows with a null teachtime_str, so serve the
-          // regression capture on that path to exercise the schema against them.
-          if (
-            url.searchParams.get('mode') === 'by_class' &&
-            url.searchParams.get('search_all_curriculum') === 'true'
-          ) {
-            sendJson(
-              'regressions/teach-table.by_class-null-teachtime-str.capture.json',
-            );
-            return;
-          }
-          // The real by_class capture, the computer engineering and cybersecurity
-          // curriculum 137 of faculty 01, department 05, whose group 2 courses the plan
-          // suggestion spec searches. Served for that one curriculum so every other
-          // by_class search keeps its current response.
-          if (
-            url.searchParams.get('mode') === 'by_class' &&
-            url.searchParams.get('selected_curriculum') === '137'
-          ) {
-            sendJson('teach-table.by_class.capture.json');
-            return;
-          }
-          // A synthetic catalog of overlapping and multi section courses the block
-          // move and swap specs need, served for one reserved subject id so no other
-          // spec sees it.
-          // The prepare action reads each planned synthetic subject by its own id, so a
-          // read for 90000001 to 90000009 gets the same synthetic catalog, which holds it.
-          if (
-            url.searchParams.get('selected_subject_id') === '90000000' ||
-            /^9000000[1-9]$/.test(
-              url.searchParams.get('selected_subject_id') ?? '',
-            )
-          ) {
-            sendJson(
-              freshSynthetic
-                ? 'synthetic.block-interactions.fresh.json'
-                : 'synthetic.block-interactions.json',
-            );
-            return;
-          }
-          // Two courses on different days, so both add without a time conflict, whose
-          // midterm windows overlap. Served for a reserved id so only the exam overlap
-          // spec sees them.
-          if (url.searchParams.get('selected_subject_id') === '90000010') {
-            sendJson('synthetic.exam-overlap.json');
-            return;
-          }
-          // The real by_subject_id capture, 499 raw rows that dedupe to 44 unique
-          // sections, served for a reserved id so the profiling spec can measure the
-          // normalize path against the real payload at its real scale.
-          if (url.searchParams.get('selected_subject_id') === '90000499') {
-            sendJson('teach-table.by_subject_id.capture.json');
-            return;
-          }
-          // The synthetic dense catalog, hundreds of open sections, served for a
-          // reserved id so the profiling spec can measure the render and drag at the
-          // acceptance scale the 44 section real capture cannot reach.
-          if (url.searchParams.get('selected_subject_id') === '90000500') {
-            sendBody(denseCatalogJson());
-            return;
-          }
-          // A catalog of three hour blocks with long Thai and English names, Thai place
-          // strings, a 34 and 35 pair, and exam windows on three of its four subjects, the
-          // shape the export fit guard measures so no block foot and no exam line clips at
-          // any preset. Served for a reserved id so no other spec sees it.
-          if (url.searchParams.get('selected_subject_id') === '90000600') {
-            sendJson('regressions/teach-table.fit-regression.json');
-            return;
-          }
-          // The real capture with exam windows, 331 rows whose meetings reach 20:00 and
-          // both weekend days, served for a reserved id so the grid window spec can load a
-          // broad result that widens the edit grid past its column.
-          if (url.searchParams.get('selected_subject_id') === '90000700') {
-            sendJson('teach-table.with-exams.capture.json');
-            return;
-          }
-          sendJson('teach-table.by_subject_owner_id-32.capture.json');
+          const answer = teachTableAnswer(url.searchParams, freshSynthetic);
+          res.writeHead(answer.status, { 'content-type': 'application/json' });
+          res.end(answer.body);
           return;
         }
         // The replica's eligibility read answers after the wait its query names, as the
