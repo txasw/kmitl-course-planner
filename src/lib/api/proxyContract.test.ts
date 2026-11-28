@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { loadFixture } from '../../../tests/support/fixtures';
 import {
   curriculumListSchema,
@@ -8,7 +9,7 @@ import {
   teachTableResponseSchema,
 } from '../domain/schemas';
 import type { TeachTableQuery } from '../messaging/protocol';
-import { toSourceQuery } from '../planner/sourceQuery';
+import { sourceQueryToQuery, toSourceQuery } from '../planner/sourceQuery';
 import { buddhistYears, type Term } from '../routing/academicTerms';
 import {
   ALL_OPTION,
@@ -50,6 +51,18 @@ const subjectIds = teachTableResponseSchema
   .map((row) => row.subject_id);
 
 const TERM: Term = { year: '2569', semester: '1' };
+
+// The diagnostics reports captured from the live site record the exact params each
+// search sent, which are the params a plan entry stores and replays.
+const LIVE_REQUEST_REPORTS = [
+  'teach-table.all-curricula-null-teachtime-str.report-1.json',
+  'teach-table.all-curricula-null-teachtime-str.report-2.json',
+  'teach-table.unscheduled-row.report-1.json',
+  'teach-table.unscheduled-row.report-2.json',
+];
+const liveReportSchema = z.object({
+  request: z.object({ params: z.record(z.string(), z.string()) }),
+});
 
 /** Every query the three search forms can build from the captured reference lists. */
 function builderQueries(): TeachTableQuery[] {
@@ -143,10 +156,20 @@ describe('parseTeachTableQuery', () => {
     }
   });
 
-  it('accepts the params a plan stores for replay', () => {
-    for (const query of builderQueries()) {
-      const { params } = toSourceQuery(query);
-      expect(parseTeachTableQuery(search(params), NOW).ok).toBe(true);
+  it('accepts the params live searches sent, as a plan stores them for replay', () => {
+    for (const name of LIVE_REQUEST_REPORTS) {
+      const { params } = liveReportSchema.parse(
+        loadFixture(`regressions/${name}`),
+      ).request;
+      const query = sourceQueryToQuery(params);
+      expect(query).not.toBeNull();
+      if (query !== null) {
+        expect(toSourceQuery(query).params).toEqual(params);
+      }
+      expect(parseTeachTableQuery(search(params), NOW)).toEqual({
+        ok: true,
+        params,
+      });
     }
   });
 
