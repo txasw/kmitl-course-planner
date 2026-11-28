@@ -184,18 +184,21 @@ const REGIS_EXCEPTIONS = [
 // Node. Only the egress module reaches the network.
 const NO_WORKER_IMPORT =
   'The Worker imports only zod, its own modules, and the shared contract modules (ADR-0080).';
-const WORKER_SRC_IMPORT = {
-  regex: String.raw`(^|/)src/(?!(lib/api/proxyContract|lib/api/upstream|lib/shell/hostTab|lib/domain/schemas)$)`,
+// Each pattern refuses every specifier but the allowed ones. A local specifier starts
+// with ./ and holds no .. segment and no query suffix such as raw, so it stays in worker/,
+// and a contract specifier names one of the four modules from the flat worker/ folder
+// exactly, so no path that leaves worker/ for anywhere else passes. A Worker
+// test may also add the test runner, Node, and a fixture or site file read as raw text,
+// which carries no code.
+const WORKER_LOCAL = String.raw`\./(?!(?:[^?]*/)?\.\.(?:/|$))[^?]*`;
+const WORKER_CONTRACT = String.raw`\.\./src/(?:lib/api/proxyContract|lib/api/upstream|lib/shell/hostTab|lib/domain/schemas)`;
+const WORKER_RAW_TEXT = String.raw`\.\./(?:tests/fixtures|site)/(?!(?:[^?]*/)?\.\.(?:/|$))[^?]+\?raw`;
+const WORKER_SOURCE_IMPORT = {
+  regex: `^(?!(?:zod|${WORKER_LOCAL}|${WORKER_CONTRACT})$)`,
   message: NO_WORKER_IMPORT,
 };
-const WORKER_ALIAS_IMPORT = { regex: '^[@~#]', message: NO_WORKER_IMPORT };
-// The source imports zod and relative modules only, and no query suffix such as raw.
-const WORKER_SOURCE_PACKAGES = {
-  regex: String.raw`^(?!zod$|\.\.?/)|\?`,
-  message: NO_WORKER_IMPORT,
-};
-const WORKER_TEST_PACKAGES = {
-  regex: String.raw`^(?!zod$|vitest$|node:|\.\.?/)`,
+const WORKER_TEST_IMPORT = {
+  regex: `^(?!(?:zod|vitest|node:[a-z/]+|${WORKER_LOCAL}|${WORKER_CONTRACT}|${WORKER_RAW_TEXT})$)`,
   message: NO_WORKER_IMPORT,
 };
 const NO_WORKER_FETCH =
@@ -473,11 +476,7 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            WORKER_SRC_IMPORT,
-            WORKER_ALIAS_IMPORT,
-            WORKER_SOURCE_PACKAGES,
-          ],
+          patterns: [WORKER_SOURCE_IMPORT],
         },
       ],
     },
@@ -488,11 +487,7 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            WORKER_SRC_IMPORT,
-            WORKER_ALIAS_IMPORT,
-            WORKER_TEST_PACKAGES,
-          ],
+          patterns: [WORKER_TEST_IMPORT],
         },
       ],
     },
