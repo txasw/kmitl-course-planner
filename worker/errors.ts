@@ -62,9 +62,17 @@ export function upstreamFailed(): Response {
   return answer(PROXY_ANSWERS.upstreamFailed);
 }
 
+/** A try later answer for a miss over a limit, or any miss in cache only mode. */
+export function busy(retryAfterSeconds: number): Response {
+  return answer(PROXY_ANSWERS.busy, {
+    'Retry-After': String(retryAfterSeconds),
+  });
+}
+
 /**
  * A try later answer the client does not retry: the upstream asked to wait or did not
- * answer in time, a failure for the search is remembered, or the breaker is open.
+ * answer in time, a failure for the search is remembered, the breaker is open, or the
+ * owner turned upstream traffic off.
  */
 export function unavailable(retryAfterSeconds: number): Response {
   return answer(PROXY_ANSWERS.unavailableLater, {

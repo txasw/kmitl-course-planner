@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest';
+import faculty from '../tests/fixtures/faculty.capture.json?raw';
+import { cacheKeyOf, storeEntry } from './edgeCache';
+import {
+  apiRequest,
+  createHarness,
+  NOW_MS,
+  recordingFetch,
+  type Answer,
+} from './harness';
+
+const FACULTY = '/api/ref/faculty';
+
+function setup(
+  answer: Answer = () => new Response('[]'),
+  options: Parameters<typeof createHarness>[1] = {},
+) {
+  const recording = recordingFetch(answer);
+  return { ...createHarness(recording.fetch, options), sent: recording.sent };
+}
+
+/** A distinct teach table search for each index, so each one is its own miss. */
+function searchPath(index: number): string {
+  const subject = String(90_640_000 + index);
+  return (
+    '/api/teach-table?mode=by_subject_id&selected_year=2569' +
+    '&selected_semester=1&search_all_faculty=true&search_all_department=true' +
+    '&search_all_curriculum=true&search_all_class_year=true' +
+    `&selected_subject_id=${subject}`
+  );
+}
+
+function fromAddress(path: string, address: string): Request {
+  return apiRequest(path, { headers: { 'CF-Connecting-IP': address } });
+}
+
+async function bodyOf(response: Response): Promise<unknown> {
+  return response.json();
+}
+
+/** A promise held open until the test opens it, to hold an upstream answer back. */
+function gate(): { opened: Promise<void>; open: () => void } {
+  let open = (): void => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+describe('the kill switch', () => {
+  it.each(['off', 'yes', '', 'ON'])(
+    'answers every call unavailable when it reads %j',
+    async (mode) => {
+      const { handler, sent, cache } = setup(undefined, { mode });
+      await storeEntry(cache, cacheKeyOf(FACULTY, ''), faculty, 86_400, NOW_MS);
+      const response = await handler(apiRequest(FACULTY));
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('60');
+      expect(await bodyOf(response)).toEqual({ error: 'unavailable' });
+      expect(sent).toHaveLength(0);
+    },
+  );
+
+  it('still refuses a bad query first when it is off', async () => {
+    const { handler } = setup(undefined, { mode: 'off' });
+    expect((await handler(apiRequest(`${FACULTY}?x=1`))).status).toBe(400);
+  });
+
+  it('reaches the upstream when it reads on', async () => {
+    const { handler, sent } = setup(() => new Response(faculty), {
+      mode: 'on',
+    });
+    expect((await handler(apiRequest(FACULTY))).status).toBe(200);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('serves copies only in cache only mode', async () => {
+    const { handler, sent, cache, env } = setup(undefined, {
+      mode: 'cache-only',
+    });
+    await storeEntry(cache, cacheKeyOf(FACULTY, ''), faculty, 86_400, NOW_MS);
+    const hit = await handler(apiRequest(FACULTY));
+    expect(hit.status).toBe(200);
+    expect(await hit.text()).toBe(faculty);
+    const miss = await handler(apiRequest('/api/ref/department'));
+    expect(miss.status).toBe(429);
+    expect(miss.headers.get('Retry-After')).toBe('60');
+    expect(await bodyOf(miss)).toEqual({ error: 'busy' });
+    expect(sent).toHaveLength(0);
+    expect(env.UPSTREAM_CLIENT.keys).toEqual([]);
+  });
+});
+
+describe('the miss limits', () => {
+  it('counts no hit against any limit', async () => {
+    const { handler, env, late } = setup(() => new Response(faculty));
+    await handler(apiRequest(FACULTY));
+    await late.settle();
+    await handler(apiRequest(FACULTY));
+    expect(env.UPSTREAM_CLIENT.keys).toHaveLength(1);
+    expect(env.UPSTREAM_BUDGET.keys).toHaveLength(1);
+    expect(env.UPSTREAM_KEY.keys).toHaveLength(1);
+  });
+
+  it('counts a client by a salted hash, never by its address', async () => {
+    const { handler, env } = setup();
+    await handler(fromAddress(searchPath(0), '203.0.113.7'));
+    const [key] = env.UPSTREAM_CLIENT.keys;
+    expect(key).toMatch(/^[0-9a-f]{16}$/);
+    expect(env.UPSTREAM_BUDGET.keys).toEqual(['upstream']);
+  });
+
+  it('answers a client past 40 misses a minute busy, and no other', async () => {
+    const { handler, sent, env } = setup();
+    for (let index = 0; index < 40; index += 1) {
+      await handler(fromAddress(searchPath(index), '203.0.113.7'));
+    }
+    const over = await handler(fromAddress(searchPath(40), '203.0.113.7'));
+    expect(over.status).toBe(429);
+    expect(over.headers.get('Retry-After')).toBe('60');
+    expect(await bodyOf(over)).toEqual({ error: 'busy' });
+    expect(sent).toHaveLength(40);
+    expect(env.UPSTREAM_BUDGET.keys).toHaveLength(40);
+    const other = await handler(fromAddress(searchPath(41), '203.0.113.8'));
+    expect(other.status).toBe(200);
+  });
+
+  it('counts every address of one IPv6 /64 as one client', async () => {
+    const { handler, env } = setup();
+    await handler(fromAddress(searchPath(0), '2001:db8:1:2::1'));
+    await handler(fromAddress(searchPath(1), '2001:0db8:0001:0002:ffff::9'));
+    await handler(fromAddress(searchPath(2), '2001:db8:1:3::1'));
+    const [first, second, third] = env.UPSTREAM_CLIENT.keys;
+    expect(first).toBe(second);
+    expect(third).not.toBe(first);
+  });
+
+  it('answers past 120 misses a minute at the location busy', async () => {
+    const { handler, sent } = setup();
+    for (let index = 0; index < 120; index += 1) {
+      const address = `198.51.100.${String(index % 100)}`;
+      await handler(fromAddress(searchPath(index), address));
+    }
+    const over = await handler(fromAddress(searchPath(120), '192.0.2.1'));
+    expect(over.status).toBe(429);
+    expect(await bodyOf(over)).toEqual({ error: 'busy' });
+    expect(sent).toHaveLength(120);
+  });
+});
+
+describe('a miss over the per search limit', () => {
+  it('reads the cache until another request keeps the copy', async () => {
+    const held = gate();
+    const recording = recordingFetch(async () => {
+      await held.opened;
+      return new Response(faculty);
+    });
+    const fetching: Promise<Response>[] = [];
+    // On its second wait the follower lets both upstream fetches finish and their
+    // copies be kept, so its next cache read finds one.
+    const harness = createHarness(recording.fetch, {
+      onWait: async () => {
+        if (harness.waits.length === 2) {
+          held.open();
+          await Promise.all(fetching);
+          await harness.late.settle();
+        }
+      },
+    });
+    fetching.push(
+      harness.handler(apiRequest(FACULTY)),
+      harness.handler(apiRequest(FACULTY)),
+    );
+    const follower = await harness.handler(apiRequest(FACULTY));
+    expect(follower.status).toBe(200);
+    expect(await follower.text()).toBe(faculty);
+    expect(harness.waits).toEqual([300, 1000]);
+    expect(recording.sent).toHaveLength(2);
+  });
+
+  it('answers busy once the route timeout has passed', async () => {
+    const held = gate();
+    const { handler, sent, waits } = setup(async () => {
+      await held.opened;
+      return new Response('[]');
+    });
+    const path = searchPath(0);
+    const pending = [handler(apiRequest(path)), handler(apiRequest(path))];
+    const follower = await handler(apiRequest(path));
+    expect(follower.status).toBe(429);
+    expect(follower.headers.get('Retry-After')).toBe('10');
+    expect(await bodyOf(follower)).toEqual({ error: 'busy' });
+    expect(waits).toEqual([
+      300, 1000, 2000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000,
+      3700,
+    ]);
+    expect(waits.reduce((sum, wait) => sum + wait, 0)).toBe(43_000);
+    held.open();
+    await Promise.all(pending);
+    expect(sent).toHaveLength(2);
+  });
+});

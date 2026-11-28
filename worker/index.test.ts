@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
-import { FakeCache, LateWork } from './fakes';
+import { FakeCache, fakeApiEnv, LateWork } from './fakes';
 import worker from './index';
 
 const SITE = 'https://kcp.cecs.sh';
@@ -25,7 +25,10 @@ function assetsEnv(answer: Response) {
   const assetsFetch = vi.fn<(request: Request) => Promise<Response>>(() =>
     Promise.resolve(answer),
   );
-  return { env: { ASSETS: { fetch: assetsFetch } }, assetsFetch };
+  return {
+    env: { ...fakeApiEnv(Date.now), ASSETS: { fetch: assetsFetch } },
+    assetsFetch,
+  };
 }
 
 afterEach(() => {
@@ -93,6 +96,21 @@ describe('the Worker entry', () => {
     );
     expect(response.headers.has('Set-Cookie')).toBe(false);
     expect(runtimeFetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses an /api request in an environment without the bindings', async () => {
+    stubRuntimeFetch();
+    stubRuntimeCache();
+    const { assetsFetch } = assetsEnv(new Response('asset'));
+    await expect(
+      worker.fetch(
+        new Request(`${SITE}/api/ref/faculty`, {
+          headers: { 'KCP-Client': 'web-1' },
+        }),
+        { ASSETS: { fetch: assetsFetch } },
+        new LateWork(),
+      ),
+    ).rejects.toThrow();
   });
 
   it('refuses an environment without the assets binding', async () => {
