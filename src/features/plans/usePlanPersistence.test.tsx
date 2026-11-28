@@ -8,6 +8,7 @@ import {
   type StorageError,
 } from '@/lib/utils/result';
 import { emptyRoot } from '@/lib/storage/repo';
+import { StaleTabRefusal } from '@/lib/storage/storageFailure';
 import type {
   LoadOutcome,
   PersistedRoot,
@@ -464,6 +465,43 @@ describe('usePlanPersistence autosave state', () => {
     edit();
     await advance(300);
     expect(autosaveStore.getState().status).toBe('failed');
+  });
+
+  it('turns off without a line or a retry when a save is refused as a stale tab', async () => {
+    const save = vi.fn(() =>
+      Promise.reject(new StaleTabRefusal('another build owns these plans')),
+    );
+    await mountWithSaves(save);
+    const lines = recordLines();
+    edit();
+    await advance(300);
+    expect(autosaveStore.getState().status).toBe('off');
+    expect(autosaveStore.getState().retry).toBeNull();
+    expect(lines).toHaveLength(0);
+
+    edit();
+    await advance(300);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(autosaveStore.getState().status).toBe('off');
+  });
+
+  it('never turns autosave on when the read is refused as a stale tab', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn(() => Promise.resolve(ok(undefined)));
+    const repo: PlanRepository = {
+      load: () =>
+        Promise.reject(
+          new StaleTabRefusal('a newer build upgraded the database'),
+        ),
+      save,
+    };
+    render(<Harness repo={repo} adapter={fakeAdapter()} />);
+    await advance(0);
+    expect(planStore.getState().loaded).toBe(true);
+    expect(autosaveStore.getState().status).toBe('off');
+    edit();
+    await advance(300);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('turns off on unmount', async () => {

@@ -15,9 +15,14 @@
 // the student retries, so a run of failing autosaves never repeats the line. A
 // successful save raises nothing. The announcer mounts with the panel, so a save that
 // fails while the overlay is closed is not spoken; the strip still shows it on reopen.
+//
+// A stale tab refusal is not a failed save: another build of the web app owns the plans,
+// so every later save would be refused as well. Autosave then turns off with no failure
+// line and no retry, and the tab's reload notice is the one thing the student sees.
 
 import { useEffect } from 'react';
 import { CURRENT_SCHEMA_VERSION } from '@/lib/storage/keys';
+import { StaleTabRefusal } from '@/lib/storage/storageFailure';
 import type { PlanRepository, StorageAdapter } from '@/lib/storage/repo';
 import { createTranslator } from '@/lib/i18n/t';
 import { statusStore } from '@/features/shell/statusStore';
@@ -65,6 +70,17 @@ export function usePlanPersistence({
       }
     };
 
+    const stop = (): void => {
+      if (isCancelled()) return;
+      unsubscribe?.();
+      unsubscribe = undefined;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      autosaveStore.getState().detach();
+    };
+
     const save = (): void => {
       latest += 1;
       const run = latest;
@@ -78,7 +94,11 @@ export function usePlanPersistence({
           (result) => {
             settle(run, result.ok);
           },
-          () => {
+          (error: unknown) => {
+            if (error instanceof StaleTabRefusal) {
+              stop();
+              return;
+            }
             settle(run, false);
           },
         );
@@ -153,12 +173,13 @@ export function usePlanPersistence({
           );
         }
       },
-      () => {
+      (error: unknown) => {
         // The read failed, likely a transient storage error. Enable best effort saving
-        // for this session rather than silently dropping every later edit.
+        // for this session rather than silently dropping every later edit, unless the
+        // store refused as a stale tab, where no save could run.
         if (isCancelled()) return;
         planStore.getState().markLoaded();
-        subscribe();
+        if (!(error instanceof StaleTabRefusal)) subscribe();
       },
     );
 
