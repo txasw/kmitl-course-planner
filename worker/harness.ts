@@ -44,7 +44,7 @@ export function recordingFetch(answer: Answer): {
 /** The handler over the given upstream fetch, with its stand ins and clock. */
 export function createHarness(
   inner: typeof fetch,
-  options: { mode?: string; onWait?: () => Promise<void> } = {},
+  options: { mode?: unknown; onWait?: () => Promise<void> } = {},
 ) {
   const cache = new FakeCache();
   const late = new LateWork();
