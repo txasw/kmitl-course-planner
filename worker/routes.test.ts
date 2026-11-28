@@ -73,6 +73,7 @@ describe('the route table', () => {
       expect(upstreamOf(path)).toEqual({
         ok: true,
         url: literal,
+        query: '',
         fieldKeys: new Set(),
       });
     }
@@ -82,6 +83,13 @@ describe('the route table', () => {
     expect(requireRoute('/api/ref/curriculum').capBytes).toBe(1024 * 1024);
     expect(requireRoute('/api/ref/current-term').capBytes).toBe(16 * 1024);
     expect(requireRoute('/api/teach-table').capBytes).toBe(8 * 1024 * 1024);
+  });
+
+  it('keeps a teach table copy for a minute and a reference list for a day', () => {
+    expect(requireRoute('/api/teach-table').ttlSeconds).toBe(60);
+    for (const path of Object.keys(REFERENCE_LITERALS)) {
+      expect(requireRoute(path).ttlSeconds).toBe(24 * 60 * 60);
+    }
   });
 
   it('waits on the upstream for less than the client does', () => {
@@ -113,6 +121,11 @@ describe('the upstream address', () => {
       url:
         'https://regis.reg.kmitl.ac.th/api/?function=get-teach-table-show' +
         '&mode=by_subject_id&search_all_class_year=true' +
+        '&search_all_curriculum=true&search_all_department=true' +
+        '&search_all_faculty=true&selected_semester=1' +
+        '&selected_subject_id=90641007&selected_year=2569',
+      query:
+        'mode=by_subject_id&search_all_class_year=true' +
         '&search_all_curriculum=true&search_all_department=true' +
         '&search_all_faculty=true&selected_semester=1' +
         '&selected_subject_id=90641007&selected_year=2569',

@@ -32,11 +32,18 @@ const MIB = 1024 * KIB;
 const TEACH_TABLE_TIMEOUT_MS = 43_000;
 const REFERENCE_TIMEOUT_MS = 13_000;
 
+// A teach table copy lives a minute, short enough for seat counts to stay current. A
+// reference list changes a few times a year, and it was checked against its schema,
+// so its copy lives a day.
+const TEACH_TABLE_TTL_SECONDS = 60;
+const REFERENCE_TTL_SECONDS = 24 * 60 * 60;
+
 export interface ReferenceRoute {
   readonly kind: 'reference';
   readonly upstreamUrl: string;
   readonly timeoutMs: number;
   readonly capBytes: number;
+  readonly ttlSeconds: number;
   readonly schema: z.ZodType;
 }
 
@@ -44,6 +51,7 @@ export interface TeachTableRoute {
   readonly kind: 'teachTable';
   readonly timeoutMs: number;
   readonly capBytes: number;
+  readonly ttlSeconds: number;
 }
 
 export type Route = ReferenceRoute | TeachTableRoute;
@@ -67,6 +75,7 @@ const TEACH_TABLE_ROUTE: TeachTableRoute = Object.freeze({
   kind: 'teachTable',
   timeoutMs: TEACH_TABLE_TIMEOUT_MS,
   capBytes: 8 * MIB,
+  ttlSeconds: TEACH_TABLE_TTL_SECONDS,
 });
 
 const ROUTES: ReadonlyMap<string, Route> = new Map<string, Route>([
@@ -77,6 +86,7 @@ const ROUTES: ReadonlyMap<string, Route> = new Map<string, Route>([
       kind: 'reference',
       upstreamUrl: REFERENCE_UPSTREAMS[name].url,
       timeoutMs: REFERENCE_TIMEOUT_MS,
+      ttlSeconds: REFERENCE_TTL_SECONDS,
       ...REFERENCE_CHECKS[name],
     }),
   ]),

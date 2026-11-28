@@ -5,8 +5,8 @@ import { teachTableModeKeys } from '../src/lib/api/proxyContract';
 import {
   badRequest,
   methodNotAllowed,
+  unavailable,
   upstreamRejected,
-  upstreamUnavailable,
 } from './errors';
 
 const encoder = new TextEncoder();
@@ -26,11 +26,12 @@ describe('the error answers', () => {
     });
   });
 
-  it('sends Allow on a refused method and Retry-After on an upstream wait', () => {
+  it('sends Allow on a refused method and Retry-After on a wait', async () => {
     expect(methodNotAllowed().headers.get('Allow')).toBe('GET');
-    const wait = upstreamUnavailable();
+    const wait = unavailable(15);
     expect(wait.status).toBe(429);
     expect(wait.headers.get('Retry-After')).toBe('15');
+    expect(await wait.json()).toEqual({ error: 'unavailable' });
   });
 });
 
