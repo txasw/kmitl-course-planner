@@ -28,14 +28,19 @@ function graph(overrides: Partial<WebGraph> = {}): WebGraph {
   return {
     root: ROOT,
     modules: [
-      { id: `${AT}/src/web/main.tsx`, dynamicImports: [] },
-      { id: `${AT}/src/features/shell/PanelFrame.tsx`, dynamicImports: [] },
-      { id: `${AT}/src/web/style.css?direct`, dynamicImports: [] },
+      { id: `${AT}/src/web/main.tsx`, code: null, dynamicImports: [] },
       {
-        id: `${PNPM}/react@19.3.1/node_modules/react/index.js`,
+        id: `${AT}/src/features/shell/PanelFrame.tsx`,
+        code: 'export function PanelFrame() { return null; }',
         dynamicImports: [],
       },
-      { id: '\0vite/preload-helper.js', dynamicImports: [] },
+      { id: `${AT}/src/web/style.css?direct`, code: null, dynamicImports: [] },
+      {
+        id: `${PNPM}/react@19.3.1/node_modules/react/index.js`,
+        code: null,
+        dynamicImports: [],
+      },
+      { id: '\0vite/preload-helper.js', code: null, dynamicImports: [] },
     ],
     chunks: ['assets/index-abc123.js'],
     files: [
@@ -47,9 +52,13 @@ function graph(overrides: Partial<WebGraph> = {}): WebGraph {
   };
 }
 
-function withModule(id: string, dynamicImports: string[] = []): WebGraph {
+function withModule(
+  id: string,
+  dynamicImports: string[] = [],
+  code: string | null = null,
+): WebGraph {
   const base = graph();
-  return graph({ modules: [...base.modules, { id, dynamicImports }] });
+  return graph({ modules: [...base.modules, { id, code, dynamicImports }] });
 }
 
 function withFile(text: string): WebGraph {
@@ -116,6 +125,17 @@ describe('the web build guard', () => {
       'the build emits 2 scripts (assets/a.js, assets/b.js), not exactly one',
     ]);
     expect(checkWebGraph(graph({ chunks: [] }))).toHaveLength(1);
+  });
+
+  it('fails a debug module outside the forbidden folders by its canary', () => {
+    const id = `${AT}/src/features/shell/Probe.tsx`;
+    expect(
+      checkWebGraph(
+        withModule(id, [], 'throw new Error("probe (kcp-debug-canary)");'),
+      ),
+    ).toEqual([
+      `${id} holds the debug canary, so it is a debug module the web app never loads`,
+    ]);
   });
 
   it('fails an emitted file that holds the debug canary', () => {

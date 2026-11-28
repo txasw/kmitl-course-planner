@@ -1,9 +1,10 @@
 // The web build's module guard (ADR-0080). The web app carries no registration helper and
 // no diagnostics, so the build fails when the module graph reaches any of their code, an
-// extension entrypoint, or the extension framework, when what it emits holds the debug
-// canary or a registration write name, or when it emits more than one script or meets a
-// dynamic import. One script means a tab left open across a deploy never asks for a lazy
-// chunk the deploy removed.
+// extension entrypoint, the extension framework, or any module whose source holds the
+// debug canary, which every debug module carries wherever it lives, when what it emits
+// holds that canary or a registration write name, or when it emits more than one script
+// or meets a dynamic import. One script means a tab left open across a deploy never asks
+// for a lazy chunk the deploy removed.
 //
 // The check itself is a pure function over a description of the graph and the output, so
 // its unit test feeds it fixture graphs; the plugin only reads that description from the
@@ -76,7 +77,11 @@ function forbiddenReason(id, root) {
  * Every reason the web build must fail, empty when it may ship.
  * @param {{
  *   root: string,
- *   modules: readonly { id: string, dynamicImports: readonly string[] }[],
+ *   modules: readonly {
+ *     id: string,
+ *     code: string | null,
+ *     dynamicImports: readonly string[],
+ *   }[],
  *   chunks: readonly string[],
  *   files: readonly { fileName: string, text: string }[],
  * }} graph
@@ -84,9 +89,14 @@ function forbiddenReason(id, root) {
  */
 export function checkWebGraph({ root, modules, chunks, files }) {
   const problems = [];
-  for (const { id, dynamicImports } of modules) {
+  for (const { id, code, dynamicImports } of modules) {
     const reason = forbiddenReason(id, root);
     if (reason !== null) problems.push(reason);
+    if (code?.includes(CANARY) === true) {
+      problems.push(
+        `${normalize(id)} holds the debug canary, so it is a debug module the web app never loads`,
+      );
+    }
     for (const target of dynamicImports) {
       problems.push(
         `${normalize(id)} imports ${normalize(target)} dynamically, which would emit a lazy chunk`,
@@ -130,10 +140,14 @@ export function webGuard({ root }) {
     // After the core plugins, so the page and the stylesheet are already in the bundle.
     enforce: 'post',
     generateBundle(_options, bundle) {
-      const modules = [...this.getModuleIds()].map((id) => ({
-        id,
-        dynamicImports: this.getModuleInfo(id)?.dynamicallyImportedIds ?? [],
-      }));
+      const modules = [...this.getModuleIds()].map((id) => {
+        const info = this.getModuleInfo(id);
+        return {
+          id,
+          code: info?.code ?? null,
+          dynamicImports: info?.dynamicallyImportedIds ?? [],
+        };
+      });
       const outputs = Object.values(bundle);
       const problems = checkWebGraph({
         root,
