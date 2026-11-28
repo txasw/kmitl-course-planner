@@ -296,7 +296,12 @@ package being able to alter them is decided with the release that adds them. A r
 from before this record deploys that release's static site alone. Workers Builds is disconnected, so
 nothing deploys from a push to `main`, and a landing change goes live with the next release. The
 Worker configuration turns observability and invocation logs off and sets no log push, no tail
-consumer, and no source map upload.
+consumer, and no source map upload. It also sets the `enable_request_signal` compatibility flag,
+which is on by default only from a compatibility date later than the project's, so the signal of
+an incoming request aborts when its client disconnects. Without it a fetch cancelled for a client
+that went away would be remembered and counted as an upstream failure, a cheaper way to block a
+search or open the breaker than waiting out a real upstream timeout. The workerd test
+configuration sets the same flag.
 
 ### Privacy
 
