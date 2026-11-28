@@ -30,6 +30,25 @@ async function centerOf(page: Page, selector: string) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Wait out a few frames and the task after them, where React runs its passive effects. */
+async function settleFrames(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let left = 3;
+        const next = () => {
+          left -= 1;
+          if (left === 0) {
+            setTimeout(resolve, 0);
+          } else {
+            requestAnimationFrame(next);
+          }
+        };
+        requestAnimationFrame(next);
+      }),
+  );
+}
+
 test('searches each tab through the proxy with the query sorted', async ({
   page,
   api,
@@ -119,6 +138,12 @@ test('blocks an exam clash on drop and adds the offered alternative', async ({
       return card !== null && card.x > grid.x + grid.width / 2;
     })
     .toBe(true);
+  // The card follows the move at once, but dnd-kit records the grid as the drop target
+  // only in an effect and a render after it, and a blocked drag draws no over state to
+  // wait on. One more move inside the grid and a few frames let both land before the
+  // release.
+  await page.mouse.move(to.x - 4, to.y - 4, { steps: 2 });
+  await settleFrames(page);
   await page.mouse.up();
   await expect(page.locator('[data-ghost]')).toHaveCount(0);
   await expect(page.locator(block('910002'))).toHaveCount(0);
