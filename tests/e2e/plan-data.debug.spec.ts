@@ -40,7 +40,9 @@ test('shows the sharing toolbar only in preview mode', async ({ context }) => {
 
 // The copy writes the clipboard within the press with the capture still pending, the form
 // Safari and Firefox need to keep the press; this proves Chromium takes it too and that a
-// real PNG lands on the clipboard once the capture finishes.
+// real PNG lands on the clipboard once the capture finishes. Chromium accepts a late write
+// once the permission is granted, so this cannot tell the order apart; the toolbar unit
+// test that the write runs before the press returns is what guards it.
 test('copies the poster image to the clipboard', async ({ context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await openPlanner(context);
