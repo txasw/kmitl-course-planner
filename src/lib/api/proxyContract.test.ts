@@ -28,6 +28,7 @@ import {
   REFERENCE_PROXY_PATHS,
   TEACH_TABLE_PROXY_PATH,
   parseTeachTableQuery,
+  teachTableModeKeys,
 } from './proxyContract';
 import { REFERENCE_NAMES } from './upstream';
 
@@ -332,5 +333,29 @@ describe('proxy routes and answers', () => {
     expect(new Set(answers.map((answer) => answer.error))).toEqual(
       new Set(PROXY_ERROR_CODES),
     );
+  });
+});
+
+describe('teachTableModeKeys', () => {
+  it('names the keys of each mode, the mode itself included', () => {
+    expect([...teachTableModeKeys('by_subject_owner_id')].sort()).toEqual([
+      'mode',
+      'search_all_faculty',
+      'selected_faculty',
+      'selected_semester',
+      'selected_subject_owner_id',
+      'selected_year',
+    ]);
+    expect(teachTableModeKeys('by_subject_id').has('selected_subject_id')).toBe(
+      true,
+    );
+    expect(teachTableModeKeys('by_class').has('selected_subject_id')).toBe(
+      false,
+    );
+  });
+
+  it('names no key for a name that is not a mode', () => {
+    expect(teachTableModeKeys('function').size).toBe(0);
+    expect(teachTableModeKeys('').size).toBe(0);
   });
 });

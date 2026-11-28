@@ -125,6 +125,24 @@ function paramsShape(
   return params;
 }
 
+const MODE_KEYS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  teachTableQuerySchema.options.map((option) => [
+    option.shape.mode.value,
+    new Set(Object.keys(option.shape)),
+  ]),
+);
+
+const NO_KEYS: ReadonlySet<string> = new Set();
+
+/**
+ * Every key a mode's query may carry, the mode itself included, or none for a name
+ * that is not a mode. The proxy passes on an upstream field error only for these
+ * keys, so its answer never repeats a field name the upstream made up.
+ */
+export function teachTableModeKeys(mode: string): ReadonlySet<string> {
+  return MODE_KEYS.get(mode) ?? NO_KEYS;
+}
+
 /** The strict parameter schema of each mode, keyed by the mode name. */
 const MODE_SCHEMAS: ReadonlyMap<string, z.ZodType> = new Map(
   teachTableQuerySchema.options.map((option) => [
