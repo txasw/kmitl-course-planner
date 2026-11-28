@@ -1,0 +1,12 @@
+/* The document around the web app's shadow host. The host element resets every
+   inherited property, so nothing from the page reaches the panel, and the page behind
+   it takes the panel surface white, which the tokens on :host cannot reach from here. */
+#kcp-web-host {
+  all: initial;
+  display: block;
+}
+
+body {
+  margin: 0;
+  background: #ffffff;
+}

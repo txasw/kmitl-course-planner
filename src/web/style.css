@@ -1,0 +1,11 @@
+/* The web app stylesheet. The page links it in the document head, where it registers
+   the @property rules a shadow tree ignores and styles the host element, and the entry
+   links the same file inside the shadow root, where the tokens and utilities apply.
+   Class detection covers src, as the extension sheet's does, without the unit tests and
+   without the registration helper and the diagnostics, which the web app never loads. */
+@import 'tailwindcss' source('../');
+@import '../styles/kcp-base.css';
+@import './page.css';
+@source not '../**/*.test.{ts,tsx}';
+@source not '../features/regis';
+@source not '../features/diagnostics';

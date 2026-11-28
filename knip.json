@@ -3,6 +3,7 @@
   "entry": [
     "src/entrypoints/background.ts",
     "src/entrypoints/regis.content/index.tsx",
+    "src/web/main.tsx",
     "worker/index.ts",
     "scripts/**/*.{mjs,ts}",
     "tests/**/*.{ts,mjs}"
