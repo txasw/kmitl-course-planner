@@ -3,10 +3,10 @@
 // once and for the wait that answer asked for, held between one and five minutes; and
 // more than 10 counted failures in a minute at the location, for one minute. Only an
 // upstream 5xx, a network error, and an upstream timeout count, and one search counts
-// at most once while its negative entry exists, so the client's own retries never
-// count and the breaker needs failures on several searches. A redirect, another 4xx,
-// an oversized body, or a failed byte check never counts, since a client can provoke
-// those on purpose.
+// once while its negative entry exists, apart from fetches of it that fail at the same
+// moment, so the client's own retries never count and the breaker needs failures on
+// more than one search. A redirect, another 4xx, an oversized body, or a failed byte
+// check never counts, since a client can provoke those on purpose.
 
 import {
   BREAKER_KEY,
