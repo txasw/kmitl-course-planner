@@ -8,6 +8,7 @@
   ],
   "project": [
     "src/**/*.{ts,tsx,css}",
+    "worker/**/*.ts",
     "scripts/**/*.{mjs,mts,ts}",
     "tests/**/*.{ts,tsx,mjs}"
   ],

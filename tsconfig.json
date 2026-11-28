@@ -12,5 +12,8 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true
-  }
+  },
+  // The Worker is its own program, typed for a runtime with no DOM (worker/tsconfig.json).
+  // Setting exclude here replaces the inherited list, so it names that list in full.
+  "exclude": ["**/node_modules", ".output", "worker", "site"]
 }

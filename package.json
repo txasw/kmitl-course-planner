@@ -24,7 +24,7 @@
     "site:build": "node scripts/landing/build-site.mjs",
     "prepare": "husky",
     "postinstall": "wxt prepare",
-    "typecheck": "wxt prepare && tsc --noEmit",
+    "typecheck": "wxt prepare && tsc --noEmit && tsc --noEmit -p worker",
     "lint": "eslint . && knip --no-progress",
     "lint:fix": "eslint . --fix",
     "lint:firefox": "addons-linter --warnings-as-errors --disable-linter-rules=no-new-func,no-unsanitized/property .output/firefox-mv3",
