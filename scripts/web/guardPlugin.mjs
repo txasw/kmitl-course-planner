@@ -12,7 +12,7 @@
 import { WRITE_NAMES } from '../write-names.mjs';
 
 /** Folders of the project whose modules may never enter the web graph. */
-export const FORBIDDEN_FOLDERS = Object.freeze([
+const FORBIDDEN_FOLDERS = Object.freeze([
   'src/features/regis/',
   'src/lib/regis/',
   'src/features/diagnostics/',

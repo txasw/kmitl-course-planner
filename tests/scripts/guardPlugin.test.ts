@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkWebGraph,
-  FORBIDDEN_FOLDERS,
   type WebGraph,
 } from '../../scripts/web/guardPlugin.mjs';
 import { WRITE_NAMES } from '../../scripts/write-names.mjs';
@@ -13,6 +12,17 @@ import { WRITE_NAMES } from '../../scripts/write-names.mjs';
 const ROOT = 'C:\\work\\kcp';
 const AT = 'C:/work/kcp';
 const PNPM = `${AT}/node_modules/.pnpm`;
+
+// The folders the web app must never load (ADR-0080), written out here rather than read
+// from the guard, so a folder dropped from the guard's own list fails this test.
+const FORBIDDEN_FOLDERS = [
+  'src/features/regis/',
+  'src/lib/regis/',
+  'src/features/diagnostics/',
+  'src/lib/contract/',
+  'src/lib/api/debug/',
+  'src/entrypoints/',
+];
 
 function graph(overrides: Partial<WebGraph> = {}): WebGraph {
   return {

@@ -1,7 +1,5 @@
 import type { Plugin } from 'vite';
 
-export const FORBIDDEN_FOLDERS: readonly string[];
-
 export interface WebGraph {
   root: string;
   modules: readonly { id: string; dynamicImports: readonly string[] }[];
