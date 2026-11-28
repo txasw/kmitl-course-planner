@@ -48,7 +48,7 @@ const apiEnvSchema = z.object({
   UPSTREAM_KEY: rateLimit,
   UPSTREAM_FAILURES: rateLimit,
   CLIENT_KEY_SALT: z.string().min(1),
-  UPSTREAM_MODE: z.string().optional(),
+  UPSTREAM_MODE: z.unknown().optional(),
 });
 
 export type AssetsEnv = z.infer<typeof assetsEnvSchema>;
@@ -69,10 +69,10 @@ export type UpstreamMode = 'on' | 'cache-only' | 'off';
 
 /**
  * The mode a variable value names. An absent variable means on; a value that is
- * neither on nor cache-only means off, so a typo stops upstream traffic rather than
- * letting it through.
+ * neither the text on nor the text cache-only means off, whatever its type, so a typo
+ * stops upstream traffic rather than letting it through.
  */
-export function upstreamModeOf(value: string | undefined): UpstreamMode {
+export function upstreamModeOf(value: unknown): UpstreamMode {
   if (value === undefined || value === 'on') {
     return 'on';
   }

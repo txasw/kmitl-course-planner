@@ -3,7 +3,7 @@ import { readApiEnv, upstreamModeOf } from './env';
 import { fakeApiEnv } from './fakes';
 
 describe('upstreamModeOf', () => {
-  it.each<[string | undefined, string]>([
+  it.each<[unknown, string]>([
     [undefined, 'on'],
     ['on', 'on'],
     ['cache-only', 'cache-only'],
@@ -11,6 +11,10 @@ describe('upstreamModeOf', () => {
     ['', 'off'],
     ['Cache-Only', 'off'],
     ['true', 'off'],
+    [false, 'off'],
+    [0, 'off'],
+    [null, 'off'],
+    [{ mode: 'on' }, 'off'],
   ])('reads %j as %s', (value, mode) => {
     expect(upstreamModeOf(value)).toBe(mode);
   });
@@ -26,8 +30,18 @@ describe('readApiEnv', () => {
     ['a missing binding', { UPSTREAM_CLIENT: undefined }],
     ['a binding without a limit method', { UPSTREAM_BUDGET: {} }],
     ['an empty salt', { CLIENT_KEY_SALT: '' }],
-    ['a mode that is not text', { UPSTREAM_MODE: 1 }],
   ])('refuses %s', (_name, change) => {
     expect(() => readApiEnv({ ...fakeApiEnv(Date.now), ...change })).toThrow();
   });
+
+  it.each([false, 1, { mode: 'on' }])(
+    'reads a mode of %j that is not text, for the handler to treat as off',
+    (mode) => {
+      const checked = readApiEnv({
+        ...fakeApiEnv(Date.now),
+        UPSTREAM_MODE: mode,
+      });
+      expect(upstreamModeOf(checked.UPSTREAM_MODE)).toBe('off');
+    },
+  );
 });

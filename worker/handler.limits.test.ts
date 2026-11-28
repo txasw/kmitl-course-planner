@@ -48,7 +48,7 @@ function gate(): { opened: Promise<void>; open: () => void } {
 }
 
 describe('the kill switch', () => {
-  it.each(['off', 'yes', '', 'ON'])(
+  it.each<unknown>(['off', 'yes', '', 'ON', false, 0])(
     'answers every call unavailable when it reads %j',
     async (mode) => {
       const { handler, sent, cache } = setup(undefined, { mode });

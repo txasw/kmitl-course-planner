@@ -74,7 +74,7 @@ export class FakeRateLimit implements RateLimit {
 /** The /api environment with the four bindings at their configured limits. */
 export function fakeApiEnv(
   now: () => number,
-  mode?: string,
+  mode?: unknown,
 ): ApiEnv & {
   UPSTREAM_CLIENT: FakeRateLimit;
   UPSTREAM_BUDGET: FakeRateLimit;
