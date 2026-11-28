@@ -17,6 +17,8 @@ export type UpstreamResult =
   | {
       readonly ok: true;
       readonly url: string;
+      /** The checked parameters in sorted order, the query of the edge cache key. */
+      readonly query: string;
       /** The keys an upstream field error may name in the answer. */
       readonly fieldKeys: ReadonlySet<string>;
     }
@@ -39,16 +41,18 @@ export function upstreamFor(
 ): UpstreamResult {
   if (route.kind === 'reference') {
     return url.search === ''
-      ? { ok: true, url: route.upstreamUrl, fieldKeys: NO_FIELDS }
+      ? { ok: true, url: route.upstreamUrl, query: '', fieldKeys: NO_FIELDS }
       : { ok: false, field: 'query' };
   }
   const parsed = parseTeachTableQuery(url.search, nowMs);
   if (!parsed.ok) {
     return parsed;
   }
+  const params = sortedParams(parsed.params);
   return {
     ok: true,
-    url: teachTableUpstreamUrl(sortedParams(parsed.params)),
+    url: teachTableUpstreamUrl(params),
+    query: new URLSearchParams(params).toString(),
     fieldKeys: teachTableModeKeys(parsed.params.mode ?? ''),
   };
 }

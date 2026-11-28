@@ -3,6 +3,7 @@ import faculty from '../tests/fixtures/faculty.capture.json?raw';
 import subjectIdLength from '../tests/fixtures/regressions/teach-table.subject-id-length.error.json?raw';
 import teachTable from '../tests/fixtures/teach-table.by_subject_id.capture.json?raw';
 import { createEgress, EgressRefusedError } from './egress';
+import { FakeCache, LateWork } from './fakes';
 import { createHandler } from './handler';
 
 // 2026-11-28 in UTC, inside Buddhist year 2569.
@@ -44,21 +45,45 @@ function setup(answer: Answer = () => new Response('[]')) {
     sent.push(input);
     return Promise.resolve(answer(input));
   });
-  const handler = createHandler({
-    egress: createEgress(inner, () => NOW_MS),
-    now: () => NOW_MS,
+  const cache = new FakeCache();
+  const late = new LateWork();
+  const clock = { now: NOW_MS };
+  const run = createHandler({
+    egress: createEgress(inner, () => clock.now),
+    now: () => clock.now,
   });
-  return { handler, inner, sent };
+  const handler = (request: Request) =>
+    run(request, { cache, waitUntil: late.waitUntil });
+  return { handler, inner, sent, cache, late, clock };
 }
 
 function apiRequest(
   path: string,
-  init: { method?: string; headers?: Record<string, string> } = {},
+  init: {
+    method?: string;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+  } = {},
 ): Request {
   return new Request(`${SITE}${path}`, {
     method: init.method ?? 'GET',
     headers: { ...OWN_CLIENT, ...init.headers },
+    ...(init.signal === undefined ? {} : { signal: init.signal }),
   });
+}
+
+// This stub behaves as fetch does on abort: the call rejects with the signal's reason.
+async function rejectOnAbort(request: Request): Promise<never> {
+  if (!request.signal.aborted) {
+    await new Promise<void>((resolve) => {
+      request.signal.addEventListener('abort', () => {
+        resolve();
+      });
+    });
+  }
+  // Throws the reason as is; the type system does not know it always throws here.
+  request.signal.throwIfAborted();
+  throw new Error('the abort event fires only on an aborted signal');
 }
 
 async function errorOf(response: Response): Promise<unknown> {
@@ -378,17 +403,6 @@ describe('the answer to any other upstream outcome', () => {
       .mockImplementation(() => timeout(1));
   }
 
-  async function rejectOnAbort(request: Request): Promise<never> {
-    await new Promise<void>((resolve) => {
-      request.signal.addEventListener('abort', () => {
-        resolve();
-      });
-    });
-    // Throws the reason as is; the type system does not know it always throws here.
-    request.signal.throwIfAborted();
-    throw new Error('the abort event fires only on an aborted signal');
-  }
-
   function bodyErroredOnAbort(request: Request): Response {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -449,8 +463,173 @@ describe('the answer to any other upstream outcome', () => {
       egress: (address) => Promise.reject(new EgressRefusedError(address)),
       now: () => NOW_MS,
     });
-    const response = await handler(apiRequest('/api/ref/faculty'));
+    const cache = new FakeCache();
+    const response = await handler(apiRequest('/api/ref/faculty'), {
+      cache,
+      waitUntil: new LateWork().waitUntil,
+    });
     expect(response.status).toBe(500);
     expect(await errorOf(response)).toEqual({ error: 'egress_refused' });
+  });
+});
+
+const EDGE = 'https://kcp.cecs.sh/__edge-cache/v1';
+const FACULTY_KEY = `${EDGE}/ref/faculty`;
+
+describe('the edge cache', () => {
+  it('keeps a passing teach table body for a minute after the answer', async () => {
+    const { handler, cache, late } = setup(() => new Response(teachTable));
+    const response = await handler(
+      apiRequest(`/api/teach-table${SUBJECT_QUERY}`),
+    );
+    expect(await response.text()).toBe(teachTable);
+    await late.settle();
+    const expected = new URLSearchParams(SUBJECT_QUERY);
+    expected.sort();
+    const stored = cache.stored.get(
+      `${EDGE}/teach-table?${expected.toString()}`,
+    );
+    expect(stored?.headers.get('Cache-Control')).toBe('public, max-age=60');
+    expect(stored?.headers.get('KCP-Fetched-At')).toBe(String(NOW_MS));
+    expect(stored?.headers.has('Set-Cookie')).toBe(false);
+    expect(new TextDecoder().decode(stored?.body)).toBe(teachTable);
+  });
+
+  it('keeps a reference list for a day', async () => {
+    const { handler, cache, late } = setup(() => new Response(faculty));
+    await handler(apiRequest('/api/ref/faculty'));
+    await late.settle();
+    expect(cache.stored.get(FACULTY_KEY)?.headers.get('Cache-Control')).toBe(
+      'public, max-age=86400',
+    );
+  });
+
+  it('serves a fresh copy with the API headers only and no fetch', async () => {
+    const { handler, inner, late } = setup(
+      () => new Response(faculty, { headers: { Age: '5' } }),
+    );
+    await handler(apiRequest('/api/ref/faculty'));
+    await late.settle();
+    const response = await handler(apiRequest('/api/ref/faculty'));
+    expect(inner).toHaveBeenCalledOnce();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(faculty);
+    expectApiHeaders(response);
+    for (const name of ['Age', 'KCP-Fetched-At', 'KCP-Cache']) {
+      expect(response.headers.has(name)).toBe(false);
+    }
+  });
+
+  it('serves one copy for a query in any key order', async () => {
+    const { handler, inner, late } = setup(() => new Response('[]'));
+    await handler(apiRequest(`/api/teach-table${OWNER_QUERY}`));
+    await late.settle();
+    const reordered = new URLSearchParams(OWNER_QUERY);
+    reordered.sort();
+    const response = await handler(
+      apiRequest(`/api/teach-table?${reordered.toString()}`),
+    );
+    expect(response.status).toBe(200);
+    expect(inner).toHaveBeenCalledOnce();
+  });
+
+  it('fetches again once a copy is past its time to live', async () => {
+    const { handler, inner, late, clock } = setup(() => new Response('[]'));
+    const path = `/api/teach-table${OWNER_QUERY}`;
+    await handler(apiRequest(path));
+    await late.settle();
+    clock.now += 59_999;
+    await handler(apiRequest(path));
+    expect(inner).toHaveBeenCalledOnce();
+    clock.now += 1;
+    await handler(apiRequest(path));
+    expect(inner).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps no body that fails its check', async () => {
+    const { handler, cache, late } = setup(() => new Response('{"a":1}'));
+    await handler(apiRequest(`/api/teach-table${OWNER_QUERY}`));
+    await late.settle();
+    expect(
+      [...cache.stored.keys()].filter((key) => !key.includes('/negative/')),
+    ).toEqual([]);
+  });
+});
+
+describe('the remembered failure', () => {
+  it('is written before the answer and answers the next request at once', async () => {
+    const { handler, inner, cache } = setup(
+      () => new Response('', { status: 500 }),
+    );
+    const first = await handler(apiRequest('/api/ref/faculty'));
+    expect(first.status).toBe(502);
+    const negative = cache.stored.get(`${EDGE}/negative/ref/faculty`);
+    expect(negative?.headers.get('Cache-Control')).toBe('public, max-age=15');
+    const retry = await handler(apiRequest('/api/ref/faculty'));
+    expect(retry.status).toBe(429);
+    expect(retry.headers.get('Retry-After')).toBe('15');
+    expect(await errorOf(retry)).toEqual({ error: 'unavailable' });
+    expectApiHeaders(retry);
+    expect(inner).toHaveBeenCalledOnce();
+  });
+
+  it('lasts 15 seconds', async () => {
+    const { handler, inner, clock } = setup(() => {
+      throw new TypeError('fetch failed');
+    });
+    await handler(apiRequest('/api/ref/faculty'));
+    clock.now += 14_999;
+    await handler(apiRequest('/api/ref/faculty'));
+    expect(inner).toHaveBeenCalledOnce();
+    clock.now += 1;
+    await handler(apiRequest('/api/ref/faculty'));
+    expect(inner).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a failed check', () => new Response('[{"FACULTY_ID":1}]')],
+    ['a redirect', () => new Response('', { status: 302 })],
+    ['an upstream 429', () => new Response('', { status: 429 })],
+  ])('is written for %s', async (_name, answer) => {
+    const { handler, cache } = setup(answer);
+    await handler(apiRequest('/api/ref/faculty'));
+    expect(cache.stored.has(`${EDGE}/negative/ref/faculty`)).toBe(true);
+  });
+
+  it('is not written for a field error the upstream sent', async () => {
+    const { handler, inner } = setup(
+      () => new Response(subjectIdLength, { status: 400 }),
+    );
+    const path = `/api/teach-table${SUBJECT_QUERY}`;
+    expect((await handler(apiRequest(path))).status).toBe(400);
+    expect((await handler(apiRequest(path))).status).toBe(400);
+    expect(inner).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not written when the egress refuses', async () => {
+    const handler = createHandler({
+      egress: (address) => Promise.reject(new EgressRefusedError(address)),
+      now: () => NOW_MS,
+    });
+    const cache = new FakeCache();
+    await handler(apiRequest('/api/ref/faculty'), {
+      cache,
+      waitUntil: new LateWork().waitUntil,
+    });
+    expect(cache.stored.size).toBe(0);
+  });
+
+  it('is not written, and nothing is kept, when the client goes away', async () => {
+    const client = new AbortController();
+    const { handler, cache, late } = setup((request) => {
+      client.abort();
+      return rejectOnAbort(request);
+    });
+    const response = await handler(
+      apiRequest('/api/ref/faculty', { signal: client.signal }),
+    );
+    expect(response.status).toBe(502);
+    await late.settle();
+    expect(cache.stored.size).toBe(0);
   });
 });

@@ -19,9 +19,6 @@ interface Answer {
 
 type FieldErrors = Record<string, string[]>;
 
-/** How long a client waits after a try later answer that came from the upstream. */
-const UPSTREAM_RETRY_AFTER_SECONDS = 15;
-
 const KNOWN_MESSAGES: ReadonlySet<string> = new Set([
   'length is not equal 8',
   'not integer',
@@ -65,10 +62,13 @@ export function upstreamFailed(): Response {
   return answer(PROXY_ANSWERS.upstreamFailed);
 }
 
-/** An upstream that asked to wait or did not answer in time, which the client does not retry. */
-export function upstreamUnavailable(): Response {
+/**
+ * A try later answer the client does not retry: the upstream asked to wait or did not
+ * answer in time, a failure for the search is remembered, or the breaker is open.
+ */
+export function unavailable(retryAfterSeconds: number): Response {
   return answer(PROXY_ANSWERS.unavailableLater, {
-    'Retry-After': String(UPSTREAM_RETRY_AFTER_SECONDS),
+    'Retry-After': String(retryAfterSeconds),
   });
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
+import { FakeCache, LateWork } from './fakes';
 import worker from './index';
 
 const SITE = 'https://kcp.cecs.sh';
@@ -11,6 +12,13 @@ function stubRuntimeFetch(): ReturnType<typeof vi.fn<typeof fetch>> {
   );
   vi.stubGlobal('fetch', runtimeFetch);
   return runtimeFetch;
+}
+
+/** The runtime's default cache, so the entry finds the cache it runs over. */
+function stubRuntimeCache(): FakeCache {
+  const cache = new FakeCache();
+  vi.stubGlobal('caches', { default: cache });
+  return cache;
 }
 
 function assetsEnv(answer: Response) {
@@ -27,15 +35,22 @@ afterEach(() => {
 describe('the Worker entry', () => {
   it('answers an /api path through the handler and its egress', async () => {
     const runtimeFetch = stubRuntimeFetch();
+    const cache = stubRuntimeCache();
+    const late = new LateWork();
     const { env, assetsFetch } = assetsEnv(new Response('asset'));
     const response = await worker.fetch(
       new Request(`${SITE}/api/ref/faculty`, {
         headers: { 'KCP-Client': 'web-1', 'Sec-Fetch-Site': 'same-origin' },
       }),
       env,
+      late,
     );
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(faculty);
+    await late.settle();
+    expect([...cache.stored.keys()]).toEqual([
+      'https://kcp.cecs.sh/__edge-cache/v1/ref/faculty',
+    ]);
     const [request] = runtimeFetch.mock.calls[0] ?? [];
     expect(request instanceof Request ? request.url : request).toBe(
       'https://api.reg.kmitl.ac.th/faculty/?function=get-faculty',
@@ -47,8 +62,13 @@ describe('the Worker entry', () => {
     'answers %s with the handler 404 and no fetch',
     async (path) => {
       const runtimeFetch = stubRuntimeFetch();
+      stubRuntimeCache();
       const { env } = assetsEnv(new Response('asset'));
-      const response = await worker.fetch(new Request(`${SITE}${path}`), env);
+      const response = await worker.fetch(
+        new Request(`${SITE}${path}`),
+        env,
+        new LateWork(),
+      );
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: 'not_found' });
       expect(runtimeFetch).not.toHaveBeenCalled();
@@ -63,6 +83,7 @@ describe('the Worker entry', () => {
     const response = await worker.fetch(
       new Request(`${SITE}/apis/missing.png`),
       env,
+      new LateWork(),
     );
     expect(assetsFetch).toHaveBeenCalledOnce();
     expect(response.status).toBe(404);
@@ -77,7 +98,11 @@ describe('the Worker entry', () => {
   it('refuses an environment without the assets binding', async () => {
     stubRuntimeFetch();
     await expect(
-      worker.fetch(new Request(`${SITE}/missing`), { ASSETS: {} }),
+      worker.fetch(
+        new Request(`${SITE}/missing`),
+        { ASSETS: {} },
+        new LateWork(),
+      ),
     ).rejects.toThrow();
   });
 });
