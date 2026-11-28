@@ -16,9 +16,11 @@ function rejectsSubjectId(error: ApiError): boolean {
   );
 }
 
-// A 429 asks the client to try later. The site proxy sends it for every busy or
-// unavailable answer, and the registrar may send it under load, so both products show
-// the same busy sentence; the error card keeps its retry.
+// A 429 asks the client to try later. The site proxy sends it for every try later
+// answer, busy or unavailable, and the registrar may send it under load, so both
+// products show the same busy sentence; the error card keeps its retry. A first
+// upstream failure is a 502 instead, which the fetch policy retries and the card
+// shows as the generic server message.
 function isBusy(error: ApiError): boolean {
   return error.kind === 'http' && error.status === 429;
 }
