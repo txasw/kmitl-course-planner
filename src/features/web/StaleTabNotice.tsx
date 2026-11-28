@@ -6,8 +6,10 @@ import { TARGET_SIZE } from '@/lib/ui/target';
 import { STRIP_LAYOUT } from '@/lib/ui/strip';
 import { NOTICE_ACTION } from './noticeStrip';
 
-// The one notice a stale web tab shows: a newer build owns the plans, so this tab's
-// edits can no longer be saved, and a reload loads the build the site now serves. It has
+// The one notice a stale web tab shows: another build has opened the plans since this
+// tab loaded, newer or, after a rollback, older, so this tab's edits can no longer be
+// saved, and a reload loads the build the site now serves. The copy names no other tab,
+// since that tab may already be closed. It has
 // no close, since nothing but a reload ends the state. It is no live region: the web
 // notices show it while the stale tab store says so and have the status announcer say
 // its sentence once, so the live region set of ADR-0048 stays closed.

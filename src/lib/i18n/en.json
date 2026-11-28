@@ -611,7 +611,7 @@
   "web.disclaimer": "KCP: Course Planner for KMITL is an independent student project. It is not affiliated with, sponsored by, or endorsed by King Mongkut's Institute of Technology Ladkrabang (KMITL).",
   "web.menu.install": "Install the extension",
   "web.menu.about": "About the KCP extension",
-  "web.staleTab.body": "A newer version of KCP is open in another tab. Reload this page to keep editing.",
+  "web.staleTab.body": "Another version of KCP has opened your plans in this browser, so this page can no longer save them. Reload this page to keep editing.",
   "web.staleTab.reload": "Reload page",
   "web.notice.storage": "Plans are saved in this browser. On a shared computer, delete them before you leave.",
   "web.notice.install": "Install the KCP extension in this browser for the full planner. It also opens on the KMITL course search page and helps you enter your plan on the pre registration page.",
