@@ -33,6 +33,7 @@ import {
   teachTableResult,
 } from '../../tests/support/searchDeps';
 import { installViewport } from '../../tests/support/viewport';
+import type { InstallTarget } from '@/lib/web/installTarget';
 import { WebApp } from './WebApp';
 
 function noopPrefs(): PrefsRepository {
@@ -58,7 +59,11 @@ afterEach(() => {
 });
 
 function renderWebApp(
-  overrides: { send?: CoreSend; plans?: ReturnType<typeof fakePlanDeps> } = {},
+  overrides: {
+    send?: CoreSend;
+    plans?: ReturnType<typeof fakePlanDeps>;
+    installTarget?: InstallTarget | null;
+  } = {},
 ): void {
   const search = fakeSearchDeps();
   render(
@@ -68,6 +73,7 @@ function renderWebApp(
       search={{ ...search, send: overrides.send ?? search.send }}
       onboarding={fakeOnboardingDeps()}
       storageAvailable
+      installTarget={overrides.installTarget ?? null}
     />,
   );
 }
@@ -142,6 +148,32 @@ describe('WebApp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }));
     expect(screen.getByText('KCP Beta')).toBeInTheDocument();
     expect(screen.queryByText(/^v\d/)).not.toBeInTheDocument();
+  });
+
+  it('offers the extension download and the disclaimer in the overflow menu', () => {
+    renderWebApp({ installTarget: 'chromium' });
+    fireEvent.click(screen.getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }));
+    expect(
+      screen.getByRole('menuitem', {
+        name: 'ติดตั้งส่วนขยาย (เปิดในแท็บใหม่)',
+      }),
+    ).toHaveAttribute('href', '/#download');
+    expect(
+      screen.getByText(/^KCP: Course Planner for KMITL เป็นโครงการอิสระ/),
+    ).toBeInTheDocument();
+  });
+
+  it('names the download link as about the extension where it cannot install', () => {
+    renderWebApp();
+    fireEvent.click(screen.getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }));
+    expect(
+      screen.getByRole('menuitem', {
+        name: 'เกี่ยวกับส่วนขยาย KCP (เปิดในแท็บใหม่)',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: /ติดตั้งส่วนขยาย/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('checks the stored plan once it has loaded and opens the updates dialog on a change', async () => {
