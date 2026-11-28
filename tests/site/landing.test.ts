@@ -1212,9 +1212,38 @@ describe('Cloudflare hosting', () => {
     for (const page of ['/', '/en/']) {
       expect(headerRule(page)).toEqual(['Cache-Control: no-cache']);
     }
-    for (const assets of ['/assets/*', '/shots/*']) {
+    for (const assets of ['/assets/*', '/shots/*', '/app/assets/*']) {
       expect(headerRule(assets)).toEqual([
         'Cache-Control: public, max-age=31536000, immutable',
+      ]);
+    }
+  });
+
+  it('replaces the policy and the referrer rule on the web app pages', () => {
+    // The app policy is the site policy plus data URL images, which the poster export
+    // draws through, and no workers. The detach lines drop the catch all values first,
+    // since two matching rules would otherwise join theirs into one header.
+    const policy = [
+      "default-src 'none'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "connect-src 'self'",
+      "worker-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+      'upgrade-insecure-requests',
+    ].join('; ');
+    for (const page of ['/app/', '/app/en/']) {
+      expect(headerRule(page), page).toEqual([
+        '! Content-Security-Policy',
+        `Content-Security-Policy: ${policy}`,
+        '! Referrer-Policy',
+        'Referrer-Policy: no-referrer',
+        'X-Robots-Tag: noindex',
+        'Cache-Control: no-cache',
       ]);
     }
   });
