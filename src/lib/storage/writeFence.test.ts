@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { makePlan } from '../../../tests/support/domain-builders';
 import { createMemoryStorage } from '../../../tests/support/memoryStorage';
-import { openIndexedDbStorage } from './indexedDbAdapter';
+import { settle } from '../../../tests/support/rawIndexedDb';
+import { DATABASE_NAME, openIndexedDbStorage } from './indexedDbAdapter';
 import { PREFS_KEY, ROOT_KEY, WEB_BUILD_KEY } from './keys';
 import { createPlanRepository, emptyRoot, type StorageAdapter } from './repo';
 import { StaleTabRefusal } from './storageFailure';
@@ -10,10 +11,11 @@ import { createWriteFence } from './writeFence';
 
 const root = { ...emptyRoot(), plans: [makePlan()] };
 
+let factory: IDBFactory;
 let store: StorageAdapter;
 
 beforeEach(async () => {
-  const factory = new IDBFactory();
+  factory = new IDBFactory();
   store = (await openIndexedDbStorage(() => factory)).adapter;
 });
 
@@ -166,5 +168,51 @@ describe('createWriteFence plan root writes', () => {
     const memory = createMemoryStorage();
     const fence = createWriteFence({ adapter: memory, appVersion: '1.7.2' });
     expect('keys' in fence.adapter).toBe(false);
+  });
+});
+
+describe('createWriteFence over a database a newer build upgraded', () => {
+  it('turns stale at boot when the database is already upgraded', async () => {
+    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    newer.close();
+    const upgraded = (await openIndexedDbStorage(() => factory)).adapter;
+    const onStale = vi.fn();
+    const fence = createWriteFence({
+      adapter: upgraded,
+      appVersion: '1.7.2',
+      onStale,
+    });
+    expect(await fence.stamp()).toBe('stale');
+    expect(onStale).toHaveBeenCalledOnce();
+  });
+
+  it('turns stale on the first request after an upgrade mid session', async () => {
+    const onStale = vi.fn();
+    const fence = createWriteFence({
+      adapter: store,
+      appVersion: '1.7.2',
+      onStale,
+    });
+    expect(await fence.stamp()).toBe('current');
+    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    await expect(fence.adapter.get(PREFS_KEY)).rejects.toBeInstanceOf(
+      StaleTabRefusal,
+    );
+    expect(onStale).toHaveBeenCalledOnce();
+    await expect(fence.adapter.set(ROOT_KEY, root)).rejects.toBeInstanceOf(
+      StaleTabRefusal,
+    );
+    expect(await fence.stamp()).toBe('stale');
+    newer.close();
+  });
+
+  it('passes on a storage failure that is not a stale refusal', async () => {
+    const failing: StorageAdapter = {
+      ...createMemoryStorage(),
+      get: () => Promise.reject(new Error('disk')),
+    };
+    const fence = createWriteFence({ adapter: failing, appVersion: '1.7.2' });
+    await expect(fence.stamp()).rejects.toThrow('disk');
+    await expect(fence.adapter.get(PREFS_KEY)).rejects.toThrow('disk');
   });
 });

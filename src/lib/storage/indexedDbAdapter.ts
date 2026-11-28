@@ -8,9 +8,16 @@
 // Where IndexedDB cannot open, such as a browser that blocks site storage, the app
 // still runs over an in memory store with the same JSON copy rule, and the result
 // says so, so the page can tell the student that plans last only until it closes.
+//
+// The connection is opened again when the browser drops it, as WebKit can after an
+// app switch and as clearing site data does mid session, so a later save works
+// without a reload. A newer build that raises the database version is the one case
+// the adapter cannot work through: from then on every request is refused as a stale
+// tab, and so is every request to a database this build finds already upgraded, so
+// the page shows the reload notice rather than a failed save or blocked storage.
 
 import type { StorageAdapter } from './repo';
-import { StorageFailure } from './storageFailure';
+import { StaleTabRefusal, StorageFailure } from './storageFailure';
 
 export const DATABASE_NAME = 'kcp';
 export const STORE_NAME = 'kv';
@@ -48,14 +55,17 @@ function fromJson(stored: unknown): unknown {
   }
 }
 
-function failure(cause: unknown): StorageFailure {
-  const name =
-    typeof cause === 'object' &&
+function errorName(cause: unknown): string {
+  return typeof cause === 'object' &&
     cause !== null &&
     'name' in cause &&
     typeof cause.name === 'string'
-      ? cause.name
-      : 'UnknownError';
+    ? cause.name
+    : 'UnknownError';
+}
+
+function failure(cause: unknown): StorageFailure {
+  const name = errorName(cause);
   return new StorageFailure(
     name === 'QuotaExceededError'
       ? 'storage quota exceeded'
@@ -63,18 +73,19 @@ function failure(cause: unknown): StorageFailure {
   );
 }
 
+function supersededRefusal(): StaleTabRefusal {
+  return new StaleTabRefusal('a newer build of the app upgraded the database');
+}
+
 // Settles when the transaction completes rather than when the request succeeds,
 // because a write can still fail at commit, which is where a quota error surfaces.
-function run<T>(
-  db: IDBDatabase,
-  mode: IDBTransactionMode,
+function settle<T>(
+  transaction: IDBTransaction,
   start: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    let transaction: IDBTransaction;
     let request: IDBRequest<T>;
     try {
-      transaction = db.transaction(STORE_NAME, mode);
       request = start(transaction.objectStore(STORE_NAME));
     } catch (error) {
       reject(failure(error));
@@ -89,6 +100,8 @@ function run<T>(
   });
 }
 
+// Rejects with the browser's own error, so the caller can tell a database a newer
+// build upgraded (VersionError) from one that cannot open at all.
 function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = factory.open(DATABASE_NAME, DATABASE_VERSION);
@@ -99,38 +112,106 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       }
     };
     request.onsuccess = () => {
-      const db = request.result;
-      // A later build that raises the version waits on open connections, so this
-      // one steps aside; its later requests then fail as storage failures.
-      db.onversionchange = () => {
-        db.close();
-      };
-      resolve(db);
+      resolve(request.result);
     };
     request.onerror = () => {
-      reject(failure(request.error));
+      reject(request.error ?? new DOMException('open failed', 'UnknownError'));
     };
   });
 }
 
-function createIndexedDbAdapter(db: IDBDatabase): StorageAdapter {
+/**
+ * The adapter over the web app's database. It starts from the connection the boot
+ * opened, or from none when the boot found the database upgraded by a newer build.
+ */
+function createIndexedDbAdapter(
+  factory: IDBFactory,
+  first: IDBDatabase | undefined,
+): StorageAdapter {
+  let superseded = first === undefined;
+  let open: IDBDatabase | null = null;
+  let opening: Promise<IDBDatabase> | null = null;
+
+  function drop(db: IDBDatabase): void {
+    if (open === db) open = null;
+  }
+
+  function watch(db: IDBDatabase): IDBDatabase {
+    // A later build that raises the version waits on open connections, so this
+    // one steps aside for good.
+    db.onversionchange = () => {
+      superseded = true;
+      db.close();
+    };
+    // Fires only when the browser closes the connection, not on close() above.
+    db.onclose = () => {
+      drop(db);
+    };
+    open = db;
+    return db;
+  }
+
+  if (first !== undefined) watch(first);
+
+  function connect(): Promise<IDBDatabase> {
+    if (superseded) return Promise.reject(supersededRefusal());
+    if (open !== null) return Promise.resolve(open);
+    opening ??= openDatabase(factory).then(
+      (db) => {
+        opening = null;
+        return watch(db);
+      },
+      (error: unknown) => {
+        opening = null;
+        if (errorName(error) !== 'VersionError') throw failure(error);
+        superseded = true;
+        throw supersededRefusal();
+      },
+    );
+    return opening;
+  }
+
+  // A connection the browser has closed throws when asked for a transaction, even
+  // where its close event never fired, so a throw drops it and one reopen follows.
+  async function begin(mode: IDBTransactionMode): Promise<IDBTransaction> {
+    const db = await connect();
+    try {
+      return db.transaction(STORE_NAME, mode);
+    } catch {
+      drop(db);
+    }
+    const again = await connect();
+    try {
+      return again.transaction(STORE_NAME, mode);
+    } catch (error) {
+      drop(again);
+      throw failure(error);
+    }
+  }
+
+  async function run<T>(
+    mode: IDBTransactionMode,
+    start: (store: IDBObjectStore) => IDBRequest<T>,
+  ): Promise<T> {
+    return settle(await begin(mode), start);
+  }
+
   return {
     async get(key) {
-      const stored = await run<unknown>(db, 'readonly', (store) =>
-        store.get(key),
+      return fromJson(
+        await run<unknown>('readonly', (store) => store.get(key)),
       );
-      return fromJson(stored);
     },
     async set(key, value) {
       const text = toJson(value);
       if (text instanceof StorageFailure) throw text;
-      await run(db, 'readwrite', (store) => store.put(text, key));
+      await run('readwrite', (store) => store.put(text, key));
     },
     async remove(key) {
-      await run(db, 'readwrite', (store) => store.delete(key));
+      await run('readwrite', (store) => store.delete(key));
     },
     async keys() {
-      const keys = await run(db, 'readonly', (store) => store.getAllKeys());
+      const keys = await run('readonly', (store) => store.getAllKeys());
       return keys.filter((key): key is string => typeof key === 'string');
     },
   };
@@ -160,8 +241,10 @@ function createMemoryAdapter(): StorageAdapter {
 
 /**
  * Opens the web app's store. Reading the factory can itself throw where site
- * storage is blocked, so it is read inside the guard; any failure to open gives
- * the memory store with available false instead of failing the boot.
+ * storage is blocked, so it is read inside the guard. A database a newer build
+ * upgraded gives an adapter that refuses every request as a stale tab; any other
+ * failure to open gives the memory store with available false instead of failing
+ * the boot.
  */
 export async function openIndexedDbStorage(
   getFactory: () => IDBFactory | undefined = () => globalThis.indexedDB,
@@ -169,8 +252,11 @@ export async function openIndexedDbStorage(
   try {
     const factory = getFactory();
     if (factory !== undefined) {
-      const db = await openDatabase(factory);
-      return { adapter: createIndexedDbAdapter(db), available: true };
+      const db = await openDatabase(factory).catch((error: unknown) => {
+        if (errorName(error) === 'VersionError') return undefined;
+        throw error;
+      });
+      return { adapter: createIndexedDbAdapter(factory, db), available: true };
     }
   } catch {
     // Fall through to the memory store, which the flag reports.

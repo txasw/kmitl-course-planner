@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import {
+  IDBDatabase as FakeDatabase,
+  IDBFactory,
+  IDBObjectStore,
+  forceCloseDatabase,
+} from 'fake-indexeddb';
 import { putRaw, settle } from '../../../tests/support/rawIndexedDb';
 import { describeStorageAdapterContract } from '../../../tests/support/storageAdapterContract';
 import { DATABASE_NAME, openIndexedDbStorage } from './indexedDbAdapter';
-import { StorageFailure } from './storageFailure';
+import { StaleTabRefusal, StorageFailure } from './storageFailure';
 
 let factory = new IDBFactory();
 
@@ -29,12 +34,40 @@ describeStorageAdapterContract('memory fallback', {
   },
 });
 
-describe('openIndexedDbStorage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    factory = new IDBFactory();
-  });
+afterEach(() => {
+  vi.restoreAllMocks();
+  factory = new IDBFactory();
+});
 
+// Records each connection the adapter opens, so a test can drop one as the
+// browser would.
+function recordConnections(): IDBDatabase[] {
+  const connections: IDBDatabase[] = [];
+  const open = factory.open.bind(factory);
+  vi.spyOn(factory, 'open').mockImplementation((name, version) => {
+    const request = open(name, version);
+    request.addEventListener('success', () => {
+      connections.push(request.result);
+    });
+    return request;
+  });
+  return connections;
+}
+
+function onlyConnection(connections: IDBDatabase[]): IDBDatabase {
+  const [first] = connections;
+  if (first === undefined) throw new Error('no connection opened');
+  return first;
+}
+
+// Closes a connection as the browser does when it drops one, firing its close
+// event. The fake types the parameter as its database class rather than an
+// instance of it, so the connection is passed through that declared type.
+function dropConnection(db: IDBDatabase): void {
+  forceCloseDatabase(db as unknown as typeof FakeDatabase);
+}
+
+describe('openIndexedDbStorage', () => {
   it('reports IndexedDB available when the database opens', async () => {
     expect((await openFake()).available).toBe(true);
   });
@@ -53,28 +86,24 @@ describe('openIndexedDbStorage', () => {
     expect(opened.available).toBe(false);
   });
 
-  it('falls back to memory when open throws or its request fails', async () => {
+  it('falls back to memory when open throws', async () => {
     vi.spyOn(factory, 'open').mockImplementationOnce(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
     expect((await openFake()).available).toBe(false);
-
-    // A database at a higher version than this build asks for fails to open.
-    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
-    newer.close();
-    expect((await openFake()).available).toBe(false);
   });
 
-  it('rejects a full store with a quota StorageFailure', async () => {
-    const { adapter } = await openFake();
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
-      throw new DOMException('full', 'QuotaExceededError');
-    });
-    const write = adapter.set('kcp:v1', { plans: [] });
-    await expect(write).rejects.toBeInstanceOf(StorageFailure);
-    await expect(write).rejects.toMatchObject({
-      detail: { kind: 'storage', message: 'storage quota exceeded' },
-    });
+  it('refuses every request as stale over a database a newer build upgraded', async () => {
+    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    newer.close();
+    const opened = await openFake();
+    expect(opened.available).toBe(true);
+    await expect(opened.adapter.get('k')).rejects.toBeInstanceOf(
+      StaleTabRefusal,
+    );
+    await expect(opened.adapter.set('k', 1)).rejects.toBeInstanceOf(
+      StaleTabRefusal,
+    );
   });
 
   it('rejects a value with no JSON form in both stores', async () => {
@@ -99,11 +128,130 @@ describe('openIndexedDbStorage', () => {
     expect(await adapter.get('kcp:v1')).toBe('not json {');
     expect(await adapter.get('kcp:prefs')).toEqual({ language: 'en' });
   });
+});
 
-  it('closes for a newer build that raises the version, then fails its requests', async () => {
+describe('IndexedDB write failures', () => {
+  it('rejects a write the store refuses at once with a quota StorageFailure', async () => {
+    const { adapter } = await openFake();
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const write = adapter.set('kcp:v1', { plans: [] });
+    await expect(write).rejects.toBeInstanceOf(StorageFailure);
+    await expect(write).rejects.toMatchObject({
+      detail: { kind: 'storage', message: 'storage quota exceeded' },
+    });
+  });
+
+  it('rejects a write whose transaction aborts at commit, as a full store does', async () => {
+    const { adapter } = await openFake();
+    await adapter.set('kcp:v1', { plans: ['kept'] });
+    const quota = new DOMException('full', 'QuotaExceededError');
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      // The spy stands in for put, so the write is queued through add and the
+      // transaction aborts before it runs.
+      const request = this.add(value, key);
+      const { transaction } = this;
+      transaction.abort();
+      // The browser sets the commit error on the transaction; the fake cannot
+      // run out of space, so the abort carries the error a full disk gives.
+      Object.defineProperty(transaction, 'error', {
+        configurable: true,
+        get: () => quota,
+        set: () => undefined,
+      });
+      return request;
+    });
+    await expect(adapter.set('kcp:v1', { plans: [] })).rejects.toMatchObject({
+      detail: { kind: 'storage', message: 'storage quota exceeded' },
+    });
+    vi.restoreAllMocks();
+    expect(await adapter.get('kcp:v1')).toEqual({ plans: ['kept'] });
+  });
+
+  it('names an abort with no transaction error by its request error', async () => {
+    const { adapter } = await openFake();
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      // The spy stands in for put, so the write is queued through add and the
+      // transaction aborts before it runs.
+      const request = this.add(value, key);
+      this.transaction.abort();
+      return request;
+    });
+    await expect(adapter.set('k', 1)).rejects.toMatchObject({
+      detail: { message: 'indexeddb request failed: AbortError' },
+    });
+  });
+});
+
+describe('IndexedDB connection', () => {
+  it('opens again after the browser closes the connection', async () => {
+    const connections = recordConnections();
+    const { adapter } = await openFake();
+    await adapter.set('k', { a: 1 });
+    dropConnection(onlyConnection(connections));
+    expect(await adapter.get('k')).toEqual({ a: 1 });
+    await adapter.set('k', { a: 2 });
+    expect(connections).toHaveLength(2);
+    expect(await adapter.get('k')).toEqual({ a: 2 });
+  });
+
+  it('opens again when a lost connection throws without a close event', async () => {
+    const { adapter } = await openFake();
+    await adapter.set('k', 1);
+    vi.spyOn(FakeDatabase.prototype, 'transaction').mockImplementationOnce(
+      () => {
+        throw new DOMException('lost', 'UnknownError');
+      },
+    );
+    expect(await adapter.get('k')).toBe(1);
+  });
+
+  it('fails the request when the reopened connection throws too', async () => {
+    const { adapter } = await openFake();
+    vi.spyOn(FakeDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('lost', 'InvalidStateError');
+    });
+    const read = adapter.get('k');
+    await expect(read).rejects.toBeInstanceOf(StorageFailure);
+    await expect(read).rejects.not.toBeInstanceOf(StaleTabRefusal);
+    vi.restoreAllMocks();
+    expect(await adapter.get('k')).toBeUndefined();
+  });
+
+  it('fails the request when the reopen fails, and opens on a later one', async () => {
+    const connections = recordConnections();
+    const { adapter } = await openFake();
+    dropConnection(onlyConnection(connections));
+    vi.spyOn(factory, 'open').mockImplementationOnce(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    await expect(adapter.get('k')).rejects.toBeInstanceOf(StorageFailure);
+    expect(await adapter.get('k')).toBeUndefined();
+  });
+
+  it('steps aside for a newer build that raises the version, then refuses as stale', async () => {
     const { adapter } = await openFake();
     const newer = await settle(() => factory.open(DATABASE_NAME, 2));
-    await expect(adapter.get('k')).rejects.toBeInstanceOf(StorageFailure);
+    await expect(adapter.get('k')).rejects.toBeInstanceOf(StaleTabRefusal);
+    await expect(adapter.set('k', 1)).rejects.toBeInstanceOf(StaleTabRefusal);
     newer.close();
+  });
+
+  it('refuses as stale when a newer build upgraded while the connection was down', async () => {
+    const connections = recordConnections();
+    const { adapter } = await openFake();
+    dropConnection(onlyConnection(connections));
+    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    newer.close();
+    await expect(adapter.get('k')).rejects.toBeInstanceOf(StaleTabRefusal);
   });
 });
