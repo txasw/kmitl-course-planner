@@ -7,9 +7,14 @@
 // Safari on a Mac, which gives no target either.
 //
 // The choice reads the user agent string, and the mobile flag of the user agent client
-// hints where Chromium offers it, since a Chromium phone can ask for the desktop site and
-// drop Android from its string. The client hints arrive as an unknown browser object, so
-// they pass through a schema first; anything else counts as absent.
+// hints where Chromium offers it. Neither tells a Chromium phone or tablet that asks for
+// the desktop site, which Chrome does by default on large tablets: it then sends the
+// desktop Linux string, and its hints report a platform of Linux and no mobile flag.
+// What still sets it apart is a touch screen, so a Chromium desktop Linux string on a
+// device with touch points gives no target. A Linux computer with a touch screen gives
+// none either, and its menu then links to the landing download section all the same.
+// The client hints arrive as an unknown browser object, so they pass through a schema
+// first; anything else counts as absent.
 
 import { z } from 'zod';
 
@@ -20,6 +25,8 @@ export interface InstallTargetInput {
   userAgent: string;
   /** The browser's user agent client hints object, when it offers one. */
   userAgentData: unknown;
+  /** How many touch points the device reports, 0 without a touch screen. */
+  maxTouchPoints: number;
 }
 
 const clientHintsSchema = z.object({ mobile: z.boolean() });
@@ -28,16 +35,19 @@ const APPLE_MOBILE = /iPhone|iPad|iPod/;
 const FIREFOX = /\bFirefox\//;
 const CHROMIUM = /\b(?:Chrome|Chromium)\//;
 const ANDROID = /\bAndroid\b/;
+const DESKTOP_LINUX = /\bX11; Linux\b/;
 
 /** The store the browser can install the extension from, or null when it can install none. */
 export function installTarget({
   userAgent,
   userAgentData,
+  maxTouchPoints,
 }: InstallTargetInput): InstallTarget | null {
   if (APPLE_MOBILE.test(userAgent)) return null;
   if (FIREFOX.test(userAgent)) return 'firefox';
   if (!CHROMIUM.test(userAgent)) return null;
   const hints = clientHintsSchema.safeParse(userAgentData);
   const mobile = hints.success && hints.data.mobile;
-  return mobile || ANDROID.test(userAgent) ? null : 'chromium';
+  const desktopSite = DESKTOP_LINUX.test(userAgent) && maxTouchPoints > 0;
+  return mobile || desktopSite || ANDROID.test(userAgent) ? null : 'chromium';
 }
