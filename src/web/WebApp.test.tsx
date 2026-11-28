@@ -35,6 +35,7 @@ import {
 } from '../../tests/support/searchDeps';
 import { installViewport } from '../../tests/support/viewport';
 import type { InstallTarget } from '@/lib/web/installTarget';
+import { staleTabStore } from '@/features/web/staleTabStore';
 import { WebApp } from './WebApp';
 
 function noopPrefs(): PrefsRepository {
@@ -50,6 +51,7 @@ afterEach(() => {
   act(() => {
     uiStore.getState().close();
     uiStore.getState().setLanguage('th');
+    staleTabStore.setState({ stale: false });
   });
   onboardingStore.setState(initialOnboardingData());
   planStore.setState({ loaded: false });
@@ -66,6 +68,7 @@ function renderWebApp(
     plans?: ReturnType<typeof fakePlanDeps>;
     installTarget?: InstallTarget | null;
     prefs?: PrefsRepository;
+    reload?: () => void;
   } = {},
 ): void {
   const search = fakeSearchDeps();
@@ -77,6 +80,7 @@ function renderWebApp(
       onboarding={fakeOnboardingDeps()}
       storageAvailable
       installTarget={overrides.installTarget ?? null}
+      reload={overrides.reload ?? vi.fn()}
     />,
   );
 }
@@ -178,6 +182,17 @@ describe('WebApp', () => {
     await waitFor(() => {
       expect(uiStore.getState().language).toBe('th');
     });
+  });
+
+  it('asks a stale tab to reload under the header', () => {
+    const reload = vi.fn();
+    renderWebApp({ reload });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    act(() => {
+      staleTabStore.getState().markStale();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'โหลดหน้าใหม่' }));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('offers the extension download and the disclaimer in the overflow menu', () => {

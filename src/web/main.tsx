@@ -10,6 +10,8 @@ import { createWriteFence } from '@/lib/storage/writeFence';
 import type { InstallRepository } from '@/lib/storage/install';
 import { installTarget } from '@/lib/web/installTarget';
 import { uiStore } from '@/features/shell/uiStore';
+import { reloadPage } from '@/features/shell/hostLocation';
+import { staleTabStore } from '@/features/web/staleTabStore';
 import { seedLanguage } from './languageSeed';
 import { createWebSend } from './webSend';
 import { WebApp } from './WebApp';
@@ -18,8 +20,9 @@ import { WebApp } from './WebApp';
 // script is for the extension. It mounts the React app in an open shadow root on the
 // page's host element, with the built stylesheet linked inside it as well as in the
 // document head, where the browser registers its @property rules. It opens the IndexedDB
-// store, stamps this build in the write fence before any plan can be saved, builds the
-// repositories over the fenced store, and injects the in page send. The web app has no
+// store, stamps this build in the write fence before any plan can be saved, has a fence
+// that meets a newer build raise the reload notice, builds the repositories over the
+// fenced store, and injects the in page send. The web app has no
 // install event, so the install record always reads as absent. It reads the user agent
 // once, so the menu offers to install the extension only where that can work, and starts
 // the panel in the language of the page it opened, until a stored choice says otherwise.
@@ -44,6 +47,9 @@ async function boot(): Promise<void> {
   const fence = createWriteFence({
     adapter: storage.adapter,
     appVersion: __KCP_WEB_VERSION__,
+    onStale: () => {
+      staleTabStore.getState().markStale();
+    },
   });
   // A stamp that fails to write leaves the fence open, which is no worse than a store
   // with no fence; the plan saves then report their own failures as usual.
@@ -68,6 +74,7 @@ async function boot(): Promise<void> {
         userAgent: navigator.userAgent,
         userAgentData,
       })}
+      reload={reloadPage}
     />,
   );
 }

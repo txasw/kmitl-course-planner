@@ -21,6 +21,7 @@ import {
 import { ProductTour } from '@/features/onboarding/ProductTour';
 import { useProductTourStart } from '@/features/onboarding/useProductTourStart';
 import { WebFrame } from '@/features/web/WebFrame';
+import { StaleTabNotice } from '@/features/web/StaleTabNotice';
 import type { InstallTarget } from '@/lib/web/installTarget';
 import { webChrome } from './webChrome';
 
@@ -33,6 +34,8 @@ interface WebAppProps {
   storageAvailable: boolean;
   /** The store this browser can install the extension from, or null for none. */
   installTarget: InstallTarget | null;
+  /** Reloads the page, the one way out of a stale tab. */
+  reload: () => void;
 }
 
 // Root component of the web app. The panel is the page, so the root opens it once
@@ -40,7 +43,8 @@ interface WebAppProps {
 // undo toast all wait on an open panel. It hydrates and persists the language, the plans,
 // and the onboarding record through the injected repositories, starts the last search
 // load and the revalidation triggers, and provides the search dependencies and the Beta
-// chrome, so the shared components stay free of the page binding. It mounts none of the
+// chrome, so the shared components stay free of the page binding. Its notices show as
+// strips under the panel header. It mounts none of the
 // extension's launcher, welcome, worker handshake, registration helper, or diagnostics.
 export function WebApp({
   prefs,
@@ -49,6 +53,7 @@ export function WebApp({
   onboarding,
   storageAvailable,
   installTarget,
+  reload,
 }: WebAppProps) {
   usePrefsPersistence(prefs);
   usePlanPersistence(plans);
@@ -66,7 +71,7 @@ export function WebApp({
       <SearchDepsProvider value={search}>
         <SearchBoot />
         <RevalidationTriggers />
-        <WebFrame>
+        <WebFrame notices={<StaleTabNotice onReload={reload} />}>
           <ProductTour record={onboarding.record} />
         </WebFrame>
         <Toaster />

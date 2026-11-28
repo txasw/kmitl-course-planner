@@ -48,11 +48,13 @@ function useLeaveExportOnEscape(panelRef: RefObject<HTMLElement | null>): void {
 }
 
 interface WebFrameProps {
+  /** The web notices, shown as strips under the panel header. */
+  notices?: ReactNode;
   /** Layers that render above the panel body inside the panel node. */
   children?: ReactNode;
 }
 
-export function WebFrame({ children }: WebFrameProps) {
+export function WebFrame({ notices, children }: WebFrameProps) {
   const { t, language } = useTranslation();
   const isOpen = useStore(uiStore, (state) => state.isOpen);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +71,7 @@ export function WebFrame({ children }: WebFrameProps) {
         active={isOpen}
         nodeRef={panelRef}
         className={`fixed ${VIEWPORT_FIT}`}
+        notices={notices}
       >
         {children}
       </PanelFrame>

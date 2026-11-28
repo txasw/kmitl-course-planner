@@ -4,6 +4,8 @@
 // path and the teach table search fields, and, where it must tell whether the address
 // moved, an opaque marker: a digest of the full address under a seed drawn once per
 // document, which can be compared but says nothing about the address it came from.
+// It also holds the page reload the web app's stale tab notice asks for, the one other
+// use of the location object, which reads nothing from the address.
 
 import { sanitizeHash } from '@/lib/routing/locationHash';
 import { opaqueDigest } from '@/lib/utils/digest';
@@ -23,4 +25,9 @@ export function readLocationHash(): string {
 /** An opaque marker of the full host address, equal for equal addresses. */
 export function readLocationMarker(): string {
   return opaqueDigest(window.location.href, documentSeed());
+}
+
+/** Reloads the page, so a stale web tab loads the build the site now serves. */
+export function reloadPage(): void {
+  window.location.reload();
 }
