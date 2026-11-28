@@ -1,18 +1,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { uiStore } from '@/features/shell/uiStore';
 import { planStore } from '@/features/plans/planStore';
+import { revalidationStore } from '@/features/plans/revalidationStore';
 import {
   initialOnboardingData,
   onboardingStore,
 } from '@/features/onboarding/onboardingStore';
+import type { NormalizedCatalog } from '@/lib/domain/normalize';
 import type { CoreSend } from '@/lib/messaging/envelope';
 import { emptyRoot } from '@/lib/storage/repo';
 import type { PrefsRepository } from '@/lib/storage/prefs';
-import { makePlan, makePlanEntry } from '../../tests/support/domain-builders';
+import { ok } from '@/lib/utils/result';
+import {
+  makeCourse,
+  makeMeeting,
+  makePlan,
+  makePlanEntry,
+  makeSection,
+  makeSnapshot,
+} from '../../tests/support/domain-builders';
 import { fakeOnboardingDeps } from '../../tests/support/onboardingDeps';
 import { fakePlanDeps } from '../../tests/support/planDeps';
-import { fakeSearchDeps } from '../../tests/support/searchDeps';
+import {
+  fakeSearchDeps,
+  teachTableResult,
+} from '../../tests/support/searchDeps';
+import { installViewport } from '../../tests/support/viewport';
 import { WebApp } from './WebApp';
 
 function noopPrefs(): PrefsRepository {
@@ -24,11 +44,17 @@ function noopPrefs(): PrefsRepository {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   act(() => {
     uiStore.getState().close();
   });
   onboardingStore.setState(initialOnboardingData());
   planStore.setState({ loaded: false });
+  revalidationStore.setState({
+    runs: {},
+    updatesOpen: false,
+    pendingOpen: null,
+  });
 });
 
 function renderWebApp(
@@ -44,6 +70,54 @@ function renderWebApp(
       storageAvailable
     />,
   );
+}
+
+// A stored plan holding one section, as the web app loads it from its repository.
+function storedPlan(): ReturnType<typeof fakePlanDeps> {
+  const entry = makePlanEntry({
+    snapshot: makeSnapshot({
+      teachTableId: 't1',
+      subjectId: '90000001',
+      section: '901',
+    }),
+    sourceQuery: {
+      endpoint: 'get-teach-table-show',
+      params: {
+        mode: 'by_subject_id',
+        selected_year: '2569',
+        selected_semester: '1',
+        search_all_faculty: 'true',
+        search_all_department: 'true',
+        search_all_curriculum: 'true',
+        search_all_class_year: 'true',
+        selected_subject_id: '90000001',
+      },
+    },
+  });
+  const plan = makePlan({ entries: [entry] });
+  const plans = fakePlanDeps();
+  plans.repo.load = () =>
+    Promise.resolve({
+      status: 'ok',
+      root: { ...emptyRoot(), plans: [plan], activePlanId: plan.id },
+    });
+  return plans;
+}
+
+// The upstream moved the stored section to a later start, a change worth a review.
+function movedCatalog(): NormalizedCatalog {
+  const section = makeSection({
+    teachTableId: 't1',
+    subjectId: '90000001',
+    section: '901',
+    meetings: [makeMeeting({ startMin: 600, endMin: 780 })],
+  });
+  return {
+    courses: [makeCourse({ subjectId: '90000001', sections: [section] })],
+    duplicateCount: 0,
+    multiMeetingCount: 0,
+    warnings: [],
+  };
 }
 
 describe('WebApp', () => {
@@ -62,41 +136,36 @@ describe('WebApp', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows Beta where the extension shows its version', () => {
+  it('shows Beta in the header and its overflow menu where the extension shows its version', () => {
     renderWebApp();
-    expect(screen.getAllByText('KCP บนเว็บ รุ่น Beta').length).toBeGreaterThan(0);
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }));
+    expect(screen.getByText('KCP Beta')).toBeInTheDocument();
     expect(screen.queryByText(/^v\d/)).not.toBeInTheDocument();
   });
 
-  it('checks the stored plan once it has loaded', async () => {
-    const send = vi.fn(() => new Promise<never>(() => undefined));
-    const entry = makePlanEntry({
-      sourceQuery: {
-        endpoint: 'get-teach-table-show',
-        params: {
-          mode: 'by_subject_owner_id',
-          selected_year: '2569',
-          selected_semester: '1',
-          selected_faculty: '01',
-          search_all_faculty: 'false',
-          selected_subject_owner_id: '32',
-        },
-      },
-    });
-    const plan = makePlan({ entries: [entry] });
-    const plans = fakePlanDeps();
-    plans.repo.load = () =>
-      Promise.resolve({
-        status: 'ok',
-        root: { ...emptyRoot(), plans: [plan], activePlanId: plan.id },
-      });
-    // The fake answers no message, so the check stays in flight; the test reads only
-    // what was asked. The cast fits one recording fake to the generic send.
-    renderWebApp({ send: send as unknown as CoreSend, plans });
-    await waitFor(() => {
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'teachTable/query' }),
-      );
-    });
+  it('checks the stored plan once it has loaded and opens the updates dialog on a change', async () => {
+    // Only the plan check is answered; every other request stays in flight, so the
+    // search form never receives a reply shaped for another message. The cast fits
+    // one recording fake to the generic send.
+    // A desktop width, where the grid the dialog points to is in view.
+    installViewport(1366);
+    const send = vi.fn((message: { type: string }) =>
+      message.type === 'teachTable/query'
+        ? Promise.resolve(ok(teachTableResult(movedCatalog())))
+        : new Promise<never>(() => undefined),
+    );
+    renderWebApp({ send: send as unknown as CoreSend, plans: storedPlan() });
+    expect(
+      await screen.findByRole(
+        'dialog',
+        { name: 'ข้อมูลในตารางมีการเปลี่ยนแปลง' },
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'teachTable/query' }),
+    );
+    expect(planStore.getState().entries[0]?.verifyStatus).toBe('changed');
   });
 });
