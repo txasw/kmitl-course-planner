@@ -160,28 +160,27 @@ run only on a cache miss:
 
 Only an upstream 5xx, a network error, or an upstream timeout feeds the failure counter, and each
 search key counts at most once while its 15 second failure entry exists. That entry is written
-before the answer is sent, so the client's own retries never count. The read and the write are
-not atomic, so fetches of one search that fail at the same moment can each count before the
-first entry lands: about two per 15 second window under the per search limit, so one search can
-count about eight times a minute and the breaker needs failures on at least two distinct searches. The
-bindings are approximate, so this is not a hard bound. A redirect, an unexpected 4xx, an oversized body,
-or a failed byte check is remembered as a failure but does not count, since a client can provoke
-those on purpose. A client that can provoke timeouts or 5xx on several searches can still open
-the breaker for every visitor at that location for a minute, and one that rotates IPv4 addresses
-or holds several IPv6 /64 prefixes can still spend the location budget. Both are accepted abuse
-residue, with the kill switch below as the owner's override.
+before the answer is sent, so the client's own retries never count. The read and the write are not
+atomic, so fetches of one search that fail at the same moment can each count before the first entry
+lands: about two per 15 second window under the per search limit, so one search can count about
+eight times a minute and the breaker needs failures on at least two distinct searches. The bindings
+are approximate, so this is not a hard bound. A redirect, an unexpected 4xx, an oversized body, or a
+failed byte check is remembered as a failure but does not count, since a client can provoke those on
+purpose. A client that can provoke timeouts or 5xx on several searches can still open the breaker
+for every visitor at that location for a minute, and one that rotates IPv4 addresses or holds
+several IPv6 /64 prefixes can still spend the location budget. Both are accepted abuse residue, with
+the kill switch below as the owner's override.
 
 An upstream 429 or 503 opens the breaker at once for its `Retry-After`, held between 60 and 300
 seconds. A dashboard variable, `UPSTREAM_MODE`, kept across deploys and never set in the
-configuration, lets the owner stop upstream traffic at once: `cache-only` serves copies and
-answers busy on a miss, and `off`, or any unknown value of any type, answers unavailable to every
-`/api` call that passes the method, path, client, and query checks, none of which reaches the
-upstream. These
-numbers are starting values. The project collects no demand data, so they are not measured, and
-they change only with a release. The salted hash is used only as a counter key, and the Worker
+configuration, lets the owner stop upstream traffic at once: `cache-only` serves copies and answers
+busy on a miss, and `off`, or any unknown value of any type, answers unavailable to every `/api`
+call that passes the method, path, client, and query checks, none of which reaches the upstream.
+These numbers are starting values. The project collects no demand data, so they are not measured,
+and they change only with a release. The salted hash is used only as a counter key, and the Worker
 stores no address. The availability of the rate limit binding on Workers Free is not stated in the
-documentation; it is checked before launch, and the launch waits for a separate change if it is
-not available.
+documentation; it is checked before launch, and the launch waits for a separate change if it is not
+available.
 
 Every answer that means try later is a 429 with `Retry-After`, with the body `busy` or
 `unavailable`: a limit, the breaker, the kill switch, a remembered failure, an upstream 429, and an
