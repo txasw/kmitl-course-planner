@@ -14,6 +14,12 @@
 // observer on the poster drops the held file at the first change to the poster, and a held
 // file taken from another poster node is never used, so an edit made in between is never
 // shared from a stale image.
+//
+// A copy cannot wait for the capture either: Safari and Firefox let a page write the clipboard
+// only within the press, and the capture would outlast it. The write is therefore called
+// within the press, with an item whose image is the capture still running, so the browser
+// holds the press while the image renders. Chromium takes the same pending item, so every
+// target writes the clipboard one way.
 
 import { useEffect, useRef, type RefObject } from 'react';
 import { useTranslation } from '@/features/shell/useTranslation';
@@ -48,6 +54,22 @@ export function canCopyImage(): boolean {
     typeof ClipboardItem !== 'undefined' &&
     typeof navigator.clipboard.write === 'function'
   );
+}
+
+/** Write a pending image to the clipboard within the press that asked for it. A refusal
+ * that comes before the item reads the image, or a clipboard that throws at once, still
+ * observes the capture, so its failure is reported once through the returned promise. */
+function writeImage(image: Promise<Blob>): Promise<void> {
+  image.catch(() => undefined);
+  try {
+    return navigator.clipboard.write([
+      new ClipboardItem({ 'image/png': image }),
+    ]);
+  } catch (error) {
+    return Promise.reject(
+      error instanceof Error ? error : new Error(String(error)),
+    );
+  }
 }
 
 /** A captured poster file waiting for a fresh press, with the node it was taken from and
@@ -197,12 +219,19 @@ export function useImageActions(
       );
     },
     copyImage: () => {
-      runCapture(
-        'copyImage',
-        (blob) =>
-          navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]),
-        t('preview.imageCopied'),
-        t('preview.exportFailed'),
+      const node = posterRef.current;
+      if (node === null) {
+        return;
+      }
+      run('copyImage', () =>
+        writeImage(capturePng(node, pixelRatio)).then(
+          () => {
+            toastStore.getState().show('success', t('preview.imageCopied'));
+          },
+          () => {
+            toastStore.getState().show('error', t('preview.exportFailed'));
+          },
+        ),
       );
     },
     share,
