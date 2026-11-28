@@ -198,7 +198,9 @@ describe('WebApp', () => {
   it('asks a stale tab to reload under the header', () => {
     const reload = vi.fn();
     renderWebApp({ reload });
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'โหลดหน้าใหม่' }),
+    ).not.toBeInTheDocument();
     act(() => {
       staleTabStore.getState().markStale();
     });

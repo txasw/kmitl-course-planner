@@ -15,6 +15,7 @@ import { uiStore } from '@/features/shell/uiStore';
 import { TOUR_VERSION } from '@/lib/onboarding/tour';
 import type { InstallTarget } from '@/lib/web/installTarget';
 import type { NoticeRepository } from './noticeRecord';
+import { statusStore } from '@/features/shell/statusStore';
 import { staleTabStore } from './staleTabStore';
 import { WebNotices } from './WebNotices';
 
@@ -206,8 +207,11 @@ describe('WebNotices storage and stale tab notices', () => {
     act(() => {
       staleTabStore.getState().markStale();
     });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'มี KCP รุ่นใหม่กว่าเปิดอยู่ในแท็บอื่น',
+    expect(
+      screen.getByText('มี KCP รุ่นใหม่กว่าเปิดอยู่ในแท็บอื่น โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ'),
+    ).toBeInTheDocument();
+    expect(statusStore.getState().line?.text).toBe(
+      'มี KCP รุ่นใหม่กว่าเปิดอยู่ในแท็บอื่น โหลดหน้านี้ใหม่เพื่อแก้ไขต่อ',
     );
     expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
     expect(screen.queryByText(DISCLAIMER)).not.toBeInTheDocument();

@@ -18,11 +18,14 @@ import { FirstVisitNotice } from './FirstVisitNotice';
 import type { NoticeRepository } from './noticeRecord';
 import { StaleTabNotice } from './StaleTabNotice';
 import { staleTabStore } from './staleTabStore';
+import { statusStore } from '@/features/shell/statusStore';
+import { createTranslator } from '@/lib/i18n/t';
 import { StorageNotice } from './StorageNotice';
 
 // The web notices under the panel header, one strip at a time so a phone keeps its room
 // for the plan. A stale tab's reload notice comes first and alone, since nothing else
-// matters once edits cannot be saved. Otherwise a browser that keeps no plans shows the
+// matters once edits cannot be saved; it appears while the student works, so the status
+// announcer says its sentence once as it appears. Otherwise a browser that keeps no plans shows the
 // storage notice until it is closed, and then the first visit notice shows until it is
 // closed, once and never again.
 //
@@ -90,6 +93,12 @@ export function WebNotices({
   const firstVisit = useFirstVisit(notices);
   const quiet = usePanelQuiet();
   const handoff = useRef<Document | ShadowRoot | null>(null);
+
+  useEffect(() => {
+    if (!stale) return;
+    const t = createTranslator(uiStore.getState().language);
+    statusStore.getState().say(t('web.staleTab.body'));
+  }, [stale]);
 
   const noteFocus = (event: MouseEvent<HTMLButtonElement>): void => {
     const button = event.currentTarget;

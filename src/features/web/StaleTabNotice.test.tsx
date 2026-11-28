@@ -19,9 +19,11 @@ afterEach(() => {
 });
 
 describe('StaleTabNotice', () => {
-  it('alerts with one reload action and no close', () => {
+  it('says why with one reload action and no close, as no live region', () => {
     render(<StaleTabNotice onReload={vi.fn()} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(BODY);
+    expect(screen.getByText(BODY)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(
       screen.getByRole('button', { name: 'โหลดหน้าใหม่' }),
@@ -40,9 +42,11 @@ describe('StaleTabNotice', () => {
       uiStore.getState().setLanguage('en');
     });
     render(<StaleTabNotice onReload={vi.fn()} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'A newer version of KCP is open in another tab. Reload this page to keep editing.',
-    );
+    expect(
+      screen.getByText(
+        'A newer version of KCP is open in another tab. Reload this page to keep editing.',
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Reload page' }),
     ).toBeInTheDocument();
