@@ -16,6 +16,13 @@ function rejectsSubjectId(error: ApiError): boolean {
   );
 }
 
+// A 429 asks the client to try later. The site proxy sends it for every busy or
+// unavailable answer, and the registrar may send it under load, so both products show
+// the same busy sentence; the error card keeps its retry.
+function isBusy(error: ApiError): boolean {
+  return error.kind === 'http' && error.status === 429;
+}
+
 export function errorMessageKey(error: ApiError): TranslationKey {
   switch (error.kind) {
     case 'network':
@@ -23,6 +30,9 @@ export function errorMessageKey(error: ApiError): TranslationKey {
     case 'timeout':
       return 'error.timeout';
     case 'http':
+      if (isBusy(error)) {
+        return 'error.busy';
+      }
       return rejectsSubjectId(error) ? 'error.subjectIdLength' : 'error.http';
     case 'validation':
       return 'error.validation';
