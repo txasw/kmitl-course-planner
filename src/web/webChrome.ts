@@ -15,5 +15,7 @@ export function webChrome(storageAvailable: boolean): ShellChrome {
     onClose: null,
     errorBody: storageAvailable ? 'web.error.body' : 'web.error.bodyUnsaved',
     escapeLine: 'web.shortcuts.escape',
+    menuLink: null,
+    menuNote: null,
   };
 }
