@@ -209,6 +209,12 @@ const WORKER_TEST_IMPORT = {
   regex: `^(?!(?:zod|vitest|node:[a-z/]+|${WORKER_LOCAL}|${WORKER_CONTRACT}|${WORKER_RAW_TEXT})$)`,
   message: NO_WORKER_IMPORT,
 };
+// A test that runs in workerd may also read the runtime's test helpers and its
+// environment, which no Node test or source module can import.
+const WORKER_RUNTIME_TEST_IMPORT = {
+  regex: `^(?!(?:zod|vitest|cloudflare:test|cloudflare:workers|${WORKER_LOCAL}|${WORKER_CONTRACT}|${WORKER_RAW_TEXT})$)`,
+  message: NO_WORKER_IMPORT,
+};
 const NO_WORKER_FETCH =
   'The Worker reaches the network only through worker/egress.ts and its allowlist.';
 const WORKER_FETCH_GLOBALS = [{ name: 'fetch', message: NO_WORKER_FETCH }];
@@ -551,6 +557,17 @@ export default tseslint.config(
         'error',
         {
           patterns: [WORKER_TEST_IMPORT],
+        },
+      ],
+    },
+  },
+  {
+    files: ['worker/**/*.runtime.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [WORKER_RUNTIME_TEST_IMPORT],
         },
       ],
     },

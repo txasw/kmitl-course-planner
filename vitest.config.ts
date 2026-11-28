@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -36,6 +37,29 @@ export default defineConfig({
           name: 'worker-node',
           environment: 'node',
           include: ['worker/**/*.test.ts'],
+          exclude: ['worker/**/*.runtime.test.ts'],
+        },
+      },
+      // The same Worker in workerd, the Workers runtime, with the rate limit bindings and
+      // the cache of worker/wrangler.test.jsonc. Each test stubs the upstream fetch, and
+      // the outbound service refuses every request that would leave the runtime, so no
+      // test reaches a network.
+      {
+        extends: true,
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: './worker/wrangler.test.jsonc' },
+            miniflare: {
+              outboundService: () =>
+                new Response('outbound requests are refused in tests', {
+                  status: 599,
+                }),
+            },
+          }),
+        ],
+        test: {
+          name: 'worker-runtime',
+          include: ['worker/**/*.runtime.test.ts'],
         },
       },
     ],
