@@ -34,6 +34,27 @@ describeStorageAdapterContract('memory fallback', {
   },
 });
 
+// The web stores copy through JSON, which the shared contract leaves to each store,
+// so these pin it for the IndexedDB store and its memory fallback alone.
+describe('the web stores copy values through JSON', () => {
+  const stores = [
+    ['IndexedDB', () => openIndexedDbStorage(() => new IDBFactory())],
+    ['memory fallback', () => openIndexedDbStorage(() => undefined)],
+  ] as const;
+
+  for (const [name, open] of stores) {
+    it(`drops an undefined property and stores a date as its ISO string in ${name}`, async () => {
+      const { adapter } = await open();
+      const at = new Date('2026-11-28T04:30:00.000Z');
+      await adapter.set('k', { kept: 1, dropped: undefined, at });
+      expect(await adapter.get('k')).toStrictEqual({
+        kept: 1,
+        at: '2026-11-28T04:30:00.000Z',
+      });
+    });
+  }
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   factory = new IDBFactory();

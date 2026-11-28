@@ -1,7 +1,9 @@
 // The behaviour every key value storage adapter shares, run as one suite over each
-// adapter so the extension store and the web store cannot drift. The JSON cases pin
-// what Chrome's storage.local does to a value: an undefined property is dropped, a
-// date becomes its string, and what comes back is a copy, never the caller's object.
+// adapter so the extension store and the web store cannot drift. It holds to JSON
+// shaped values, the only kind the repositories write, since storage.local treats
+// other values by its own rules in each browser: Chrome converts them to its own
+// value type and Firefox keeps them through structured clone. What comes back is a
+// copy, never the caller's object, in every store.
 
 import { describe, expect, it } from 'vitest';
 import type { StorageAdapter } from '@/lib/storage/repo';
@@ -56,14 +58,6 @@ export function describeStorageAdapterContract(
         'kcp:cache:ref:faculty',
         'kcp:v1',
       ]);
-    });
-
-    it('drops an undefined property and stores a date as its string', async () => {
-      const adapter = await subject.open();
-      const at = new Date('2026-11-28T04:30:00.000Z');
-      await adapter.set('k', { kept: 1, dropped: undefined, at });
-      const stored = await adapter.get('k');
-      expect(stored).toStrictEqual({ kept: 1, at: '2026-11-28T04:30:00.000Z' });
     });
 
     it('keeps the stored copy apart from the caller and the reader', async () => {

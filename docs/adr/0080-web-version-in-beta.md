@@ -215,9 +215,11 @@ keys and migrations, an in page send that runs the existing router with the refe
 teach table, and cancel handlers, extracted from the extension worker into one shared function so
 neither product restates them, and a `fetch` that maps each upstream address the endpoint table
 builds to its `/api` path and refuses any other address without a request. Both web seams copy
-values as JSON, as runtime messaging and `storage.local` do in Chrome. The gateway, cache,
-normalizer, conflict engine, plans, revalidation, exports, and dictionaries are the extension's
-code. The panel renders in an open shadow root through a panel frame it shares with the overlay,
+values as JSON, as runtime messaging does in Chrome; `storage.local` has its own rules for other
+values in each browser, and the app stores only JSON shaped data, which comes back the same. The
+gateway, cache, normalizer, conflict engine, plans, revalidation, exports, and dictionaries are the
+extension's code. The panel renders in an open shadow root through a panel frame it shares with
+the overlay,
 without the launcher, the close control, the focus trap, or the scroll lock, and with the frame's
 single `main` landmark. The stylesheet is linked in the document head as well as in the shadow root,
 so its `@property` rules register, as WXT arranges for the extension.
