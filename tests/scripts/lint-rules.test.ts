@@ -378,6 +378,39 @@ describe('the registration code boundary', () => {
   });
 });
 
+describe('the product side of the Worker boundary', () => {
+  const NO_WORKER = /Product code may not import the Worker program/;
+
+  it.each([
+    'src/lib/api/coreHandlers.ts',
+    'src/lib/api/hostCheck.ts',
+    'src/features/shell/Header.tsx',
+    'src/features/regis/fill/FillControls.tsx',
+    'src/features/regis/host/observer.ts',
+    'src/lib/planner/conflicts.test.ts',
+  ])('refuses a Worker import in %s', async (file) => {
+    for (const source of [
+      'import { routeFor } from "../../../worker/routes";',
+      'import { egress } from "../../worker/egress";',
+      'export { egress } from "../lib/../../worker/egress";',
+      'import { x } from "@@/worker/handler";',
+      'import { x } from "~~/worker";',
+    ]) {
+      const messages = await messagesFor(file, source);
+      expect(messages.join(' ')).toMatch(NO_WORKER);
+    }
+  });
+
+  it('still allows a module whose name only contains worker', async () => {
+    expect(
+      await messagesFor(
+        'src/features/onboarding/WelcomeLayer.tsx',
+        'import { useWorkerHandshake } from "./useWorkerHandshake";',
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('the Worker boundary', () => {
   const NO_IMPORT = /The Worker imports only zod/;
 
