@@ -394,6 +394,16 @@ describe('the Worker boundary', () => {
     'import { readFileSync } from "node:fs";',
     'import { it } from "vitest";',
     'import text from "./fixture.json?raw";',
+    'import { x } from "../node_modules/wxt/dist/browser/index.mjs";',
+    'import { x } from "../tests/e2e/support/fixtures";',
+    'import { x } from "../.wxt/types/imports-module";',
+    'import { x } from "../scripts/write-names";',
+    'import x from "../tests/fixtures/faculty.capture.json";',
+    'import text from "../tests/fixtures/faculty.capture.json?raw";',
+    'import { x } from "./../src/features/shell/Header";',
+    'import { x } from "./sub/../../tests/e2e/support/fixtures";',
+    'import { x } from "../src/lib/api/proxyContract.ts?raw";',
+    'export { x } from "../src/lib/contract/auditor";',
   ])('refuses %s in the Worker source', async (source) => {
     const messages = await messagesFor('worker/handler.ts', source);
     expect(messages.join(' ')).toMatch(NO_IMPORT);
@@ -418,11 +428,16 @@ describe('the Worker boundary', () => {
     ]) {
       expect(await messagesFor('worker/handler.test.ts', source)).toEqual([]);
     }
-    const messages = await messagesFor(
-      'worker/handler.test.ts',
+    for (const source of [
       'import { x } from "../src/lib/contract/auditor";',
-    );
-    expect(messages.join(' ')).toMatch(NO_IMPORT);
+      'import { x } from "../tests/e2e/support/fixtures";',
+      'import x from "../tests/fixtures/faculty.capture.json";',
+      'import text from "../tests/fixtures/../../src/lib/regis/protocol.ts?raw";',
+      'import { x } from "../node_modules/wxt/dist/browser/index.mjs";',
+    ]) {
+      const messages = await messagesFor('worker/handler.test.ts', source);
+      expect(messages.join(' ')).toMatch(NO_IMPORT);
+    }
   });
 
   it('keeps fetch to the egress module', async () => {
