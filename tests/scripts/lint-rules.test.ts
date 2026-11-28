@@ -377,3 +377,78 @@ describe('the registration code boundary', () => {
     );
   });
 });
+
+describe('the Worker boundary', () => {
+  const NO_IMPORT = /The Worker imports only zod/;
+
+  it.each([
+    'import { x } from "../src/features/shell/Header";',
+    'import { x } from "../src/lib/regis/protocol";',
+    'import { x } from "../src/lib/contract/auditor";',
+    'import { x } from "../src/lib/api/debug/simulation";',
+    'import { x } from "../src/lib/api/gateway";',
+    'import { x } from "../src/lib/api/../../features/shell/Header";',
+    'import { x } from "@/lib/api/proxyContract";',
+    'import { browser } from "wxt/browser";',
+    'import { x } from "#imports";',
+    'import { readFileSync } from "node:fs";',
+    'import { it } from "vitest";',
+    'import text from "./fixture.json?raw";',
+  ])('refuses %s in the Worker source', async (source) => {
+    const messages = await messagesFor('worker/handler.ts', source);
+    expect(messages.join(' ')).toMatch(NO_IMPORT);
+  });
+
+  it.each([
+    'import { z } from "zod";',
+    'import { routeFor } from "./routes";',
+    'import { x } from "../src/lib/api/proxyContract";',
+    'import { x } from "../src/lib/api/upstream";',
+    'import { x } from "../src/lib/shell/hostTab";',
+    'import { x } from "../src/lib/domain/schemas";',
+  ])('allows %s in the Worker source', async (source) => {
+    expect(await messagesFor('worker/handler.ts', source)).toEqual([]);
+  });
+
+  it('lets a Worker test add the test runner, Node, and raw fixtures', async () => {
+    for (const source of [
+      'import { it } from "vitest";',
+      'import { readFileSync } from "node:fs";',
+      'import text from "../site/_headers?raw";',
+    ]) {
+      expect(await messagesFor('worker/handler.test.ts', source)).toEqual([]);
+    }
+    const messages = await messagesFor(
+      'worker/handler.test.ts',
+      'import { x } from "../src/lib/contract/auditor";',
+    );
+    expect(messages.join(' ')).toMatch(NO_IMPORT);
+  });
+
+  it('keeps fetch to the egress module', async () => {
+    for (const source of [
+      'fetch("https://example.test/");',
+      'globalThis.fetch("https://example.test/");',
+      'self.fetch("https://example.test/");',
+    ]) {
+      for (const file of ['worker/handler.ts', 'worker/handler.test.ts']) {
+        const messages = await messagesFor(file, source);
+        expect(messages.join(' ')).toMatch(/only through worker\/egress\.ts/);
+      }
+      expect(await messagesFor('worker/egress.ts', source)).toEqual([]);
+    }
+  });
+
+  it('bans the console, evaluated code, and HTML sinks', async () => {
+    const rules = await rulesFor('worker/handler.ts');
+    for (const name of ['no-console', 'no-eval', 'no-new-func']) {
+      const setting = rules[name];
+      expect(Array.isArray(setting) ? setting[0] : setting).toBe(2);
+    }
+    const messages = await messagesFor(
+      'worker/handler.ts',
+      'export function f(node) { node.innerHTML = "x"; }',
+    );
+    expect(messages.join(' ')).toMatch(/Injecting HTML is forbidden/);
+  });
+});

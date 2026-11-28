@@ -14,12 +14,30 @@ export default defineConfig({
     __KCP_DEBUG__: 'false',
   },
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./tests/setup.ts'],
-    include: [
-      'src/**/*.{test,spec}.{ts,tsx}',
-      'tests/scripts/**/*.test.ts',
-      'tests/site/**/*.test.ts',
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          environment: 'jsdom',
+          setupFiles: ['./tests/setup.ts'],
+          include: [
+            'src/**/*.{test,spec}.{ts,tsx}',
+            'tests/scripts/**/*.test.ts',
+            'tests/site/**/*.test.ts',
+          ],
+        },
+      },
+      // The Worker runs on a runtime with no DOM, so its tests run in Node, never in
+      // jsdom, over the handler with stubbed upstream fetches.
+      {
+        extends: true,
+        test: {
+          name: 'worker-node',
+          environment: 'node',
+          include: ['worker/**/*.test.ts'],
+        },
+      },
     ],
     coverage: {
       provider: 'v8',

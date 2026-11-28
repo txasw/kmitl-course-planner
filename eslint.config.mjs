@@ -177,6 +177,36 @@ const REGIS_EXCEPTIONS = [
   'src/lib/api/hostScript.ts',
 ];
 
+// The Worker forwards a fixed set of public reads and never logs (ADR-0080). It may
+// import zod, its own modules, and the four shared contract modules, never any other
+// product code, so the extension and the web app cannot leak into it. Its source runs on
+// Workers, so it imports no Node or test API; its tests may add the test runner and
+// Node. Only the egress module reaches the network.
+const NO_WORKER_IMPORT =
+  'The Worker imports only zod, its own modules, and the shared contract modules (ADR-0080).';
+const WORKER_SRC_IMPORT = {
+  regex: String.raw`(^|/)src/(?!(lib/api/proxyContract|lib/api/upstream|lib/shell/hostTab|lib/domain/schemas)$)`,
+  message: NO_WORKER_IMPORT,
+};
+const WORKER_ALIAS_IMPORT = { regex: '^[@~#]', message: NO_WORKER_IMPORT };
+// The source imports zod and relative modules only, and no query suffix such as raw.
+const WORKER_SOURCE_PACKAGES = {
+  regex: String.raw`^(?!zod$|\.\.?/)|\?`,
+  message: NO_WORKER_IMPORT,
+};
+const WORKER_TEST_PACKAGES = {
+  regex: String.raw`^(?!zod$|vitest$|node:|\.\.?/)`,
+  message: NO_WORKER_IMPORT,
+};
+const NO_WORKER_FETCH =
+  'The Worker reaches the network only through worker/egress.ts and its allowlist.';
+const WORKER_FETCH_GLOBALS = [{ name: 'fetch', message: NO_WORKER_FETCH }];
+const WORKER_FETCH_PROPERTIES = ['globalThis', 'self'].map((object) => ({
+  object,
+  property: 'fetch',
+  message: NO_WORKER_FETCH,
+}));
+
 // A focus ring or outline class written by hand, in a string or a template literal.
 // The shared constants hold the one indicator, so the tokens change it in one place.
 const FOCUS_CLASS = String.raw`/focus(-visible|-within)?:(ring|outline)/`;
@@ -210,6 +240,7 @@ export default tseslint.config(
       'src/**/*.{ts,tsx}',
       'tests/**/*.{ts,tsx}',
       'scripts/**/*.ts',
+      'worker/**/*.ts',
       'manifest.config.ts',
     ],
     extends: [
@@ -424,6 +455,54 @@ export default tseslint.config(
         { name: 'localStorage', message: NO_WEB_STORAGE },
         ...LOCATION_GLOBALS,
       ],
+    },
+  },
+
+  // The Worker never logs, never evaluates code, and never builds HTML. Its tests stub
+  // the upstream, so neither they nor the source may reach the network directly.
+  {
+    files: ['worker/**/*.ts'],
+    languageOptions: { globals: { ...globals.serviceworker } },
+    rules: {
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-console': 'error',
+      'no-restricted-syntax': ['error', ...HTML_SYNTAX],
+      'no-restricted-globals': ['error', ...WORKER_FETCH_GLOBALS],
+      'no-restricted-properties': ['error', ...WORKER_FETCH_PROPERTIES],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            WORKER_SRC_IMPORT,
+            WORKER_ALIAS_IMPORT,
+            WORKER_SOURCE_PACKAGES,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['worker/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            WORKER_SRC_IMPORT,
+            WORKER_ALIAS_IMPORT,
+            WORKER_TEST_PACKAGES,
+          ],
+        },
+      ],
+    },
+  },
+  // The egress module holds the one fetch call, behind its allowlist.
+  {
+    files: ['worker/egress.ts'],
+    rules: {
+      'no-restricted-globals': 'off',
+      'no-restricted-properties': 'off',
     },
   },
 
