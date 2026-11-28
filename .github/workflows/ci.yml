@@ -157,6 +157,31 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
 
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The module guard runs inside the build and fails it when registration,
+      # diagnostics, or extension code reaches the web app, when the output holds the
+      # debug canary or a registration write name, or when it is not one script.
+      - run: pnpm site:app
+      - name: Check the web app ships one script
+        run: |
+          count="$(find site/app/assets -maxdepth 1 -type f -name '*.js' | wc -l)"
+          if [ "$count" -ne 1 ]; then
+            echo "::error::site/app/assets holds ${count} scripts, not exactly one"
+            exit 1
+          fi
+      - name: Scan the web app for registration write names
+        run: pnpm exec vitest run --project unit tests/scripts/write-names.test.ts
+
   security:
     name: security
     runs-on: ubuntu-latest

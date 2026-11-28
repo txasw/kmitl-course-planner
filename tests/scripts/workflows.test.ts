@@ -268,6 +268,25 @@ describe('release workflow', () => {
   });
 });
 
+describe('ci workflow', () => {
+  it('builds the web app under its guard and checks what it ships', () => {
+    const web = job(load('ci.yml').workflow.jobs, 'web');
+    const runs = steps(web).flatMap((step) =>
+      step.run === undefined ? [] : [step.run.trim()],
+    );
+    expect(runs).toHaveLength(4);
+    expect(runs[0]).toBe('pnpm install --frozen-lockfile');
+    expect(runs[1]).toBe('pnpm site:app');
+    expect(runs[2]).toContain(
+      "find site/app/assets -maxdepth 1 -type f -name '*.js'",
+    );
+    expect(runs[2]).toContain('-ne 1');
+    expect(runs[3]).toBe(
+      'pnpm exec vitest run --project unit tests/scripts/write-names.test.ts',
+    );
+  });
+});
+
 describe('workflow actions', () => {
   const files = readdirSync(WORKFLOWS).filter((file) => file.endsWith('.yml'));
   const uses = files.flatMap((file) =>

@@ -1,6 +1,7 @@
 .output
 .wxt
 coverage
+site/app
 test-results
 playwright-report
 node_modules
