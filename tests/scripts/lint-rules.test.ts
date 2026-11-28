@@ -454,6 +454,54 @@ describe('the Worker boundary', () => {
     }
   });
 
+  it('refuses a dynamic import in the Worker source and tests', async () => {
+    for (const source of [
+      'export const m = await import("../src/features/shell/Header");',
+      'export const m = await import("cloudflare:sockets");',
+      'export const m = await import("./routes");',
+    ]) {
+      for (const file of ['worker/handler.ts', 'worker/handler.test.ts']) {
+        const messages = await messagesFor(file, source);
+        expect(messages.join(' ')).toMatch(/imports statically/);
+      }
+    }
+  });
+
+  it('refuses the other ways out of the isolate', async () => {
+    for (const source of [
+      'new WebSocket("wss://example.test/");',
+      'new XMLHttpRequest();',
+      'new EventSource("https://example.test/");',
+      'navigator.sendBeacon("https://example.test/");',
+      'import { connect } from "cloudflare:sockets";',
+    ]) {
+      for (const file of [
+        'worker/handler.ts',
+        'worker/handler.test.ts',
+        'worker/egress.ts',
+      ]) {
+        const messages = await messagesFor(file, source);
+        expect(messages.join(' ')).toMatch(
+          /only through worker\/egress\.ts|The Worker imports only zod/,
+        );
+      }
+    }
+  });
+
+  it('refuses a call that names fetch as a string in the source', async () => {
+    for (const source of [
+      'Reflect.get(globalThis, "fetch")("https://example.test/");',
+      'Reflect.get(self, `fetch`);',
+      'Object.getOwnPropertyDescriptor(globalThis, "fetch");',
+    ]) {
+      const messages = await messagesFor('worker/handler.ts', source);
+      expect(messages.join(' ')).toMatch(/only through worker\/egress\.ts/);
+    }
+    expect(
+      await messagesFor('worker/index.test.ts', 'vi.stubGlobal("fetch", f);'),
+    ).toEqual([]);
+  });
+
   it('bans the console, evaluated code, and HTML sinks', async () => {
     const rules = await rulesFor('worker/handler.ts');
     for (const name of ['no-console', 'no-eval', 'no-new-func']) {
