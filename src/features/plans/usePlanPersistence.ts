@@ -18,7 +18,10 @@
 //
 // A stale tab refusal is not a failed save: another build of the web app owns the plans,
 // so every later save would be refused as well. Autosave then turns off with no failure
-// line and no retry, and the tab's reload notice is the one thing the student sees.
+// line and no retry, and the tab's reload notice is the one thing the student sees. A
+// read refused that way, which only a boot over a database a newer build upgraded meets,
+// shows the refused card as a newer schema does, since the stored plans belong to a
+// newer build than this one.
 
 import { useEffect } from 'react';
 import { CURRENT_SCHEMA_VERSION } from '@/lib/storage/keys';
@@ -179,7 +182,13 @@ export function usePlanPersistence({
         // store refused as a stale tab, where no save could run.
         if (isCancelled()) return;
         planStore.getState().markLoaded();
-        if (!(error instanceof StaleTabRefusal)) subscribe();
+        if (error instanceof StaleTabRefusal) {
+          storageIssueStore
+            .getState()
+            .setIssue({ kind: 'refused', reason: error.message });
+          return;
+        }
+        subscribe();
       },
     );
 
