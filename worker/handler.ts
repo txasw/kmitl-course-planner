@@ -83,9 +83,10 @@ function isOwnClient(headers: Headers): boolean {
 }
 
 // A failure feeds the count only while no failure is remembered for its search, so
-// one search counts at most once in each 15 second window and the client's own
-// retries never count. The negative entry may have been written by another request
-// while this one waited on the upstream, so it is read again here.
+// the client's own retries never count. The negative entry may have been written by
+// another request while this one waited on the upstream, so it is read again here.
+// The read and the later write are not atomic: fetches of one search that fail at the
+// same moment can each count, about two per window under the per search limit.
 async function rememberFailure(
   outcome: Extract<Outcome, { kind: 'failure' }>,
   cacheKey: string,
