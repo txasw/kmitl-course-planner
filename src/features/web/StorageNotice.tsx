@@ -3,7 +3,8 @@ import { useId, type MouseEvent } from 'react';
 import { useTranslation } from '@/features/shell/useTranslation';
 import { FOCUS_RING } from '@/lib/ui/focus';
 import { TARGET_SIZE } from '@/lib/ui/target';
-import { NOTICE_ACTION, NOTICE_STRIP } from './noticeStrip';
+import { STRIP_LAYOUT } from '@/lib/ui/strip';
+import { NOTICE_ACTION } from './noticeStrip';
 
 // The strip a browser that keeps no site storage shows: plans live in memory only, so
 // they last until the page closes or reloads, and an export keeps a copy. It shows on
@@ -17,7 +18,7 @@ export function StorageNotice({ onClose }: StorageNoticeProps) {
   const { t } = useTranslation();
   const messageId = useId();
   return (
-    <div className={`${NOTICE_STRIP} border-warn bg-warn-soft`}>
+    <div className={`${STRIP_LAYOUT} border-warn bg-warn-soft`}>
       <HardDrive
         size={16}
         strokeWidth={2}

@@ -5,7 +5,8 @@ import { FOCUS_RING } from '@/lib/ui/focus';
 import { TARGET_SIZE } from '@/lib/ui/target';
 import type { InstallTarget } from '@/lib/web/installTarget';
 import { EXTENSION_DOWNLOAD } from './extensionDownload';
-import { NOTICE_ACTION, NOTICE_STRIP } from './noticeStrip';
+import { STRIP_LAYOUT } from '@/lib/ui/strip';
+import { NOTICE_ACTION } from './noticeStrip';
 
 // The strip a first visit shows once (ADR-0080): that KCP is not affiliated with KMITL,
 // that plans stay in this browser and belong deleted on a shared computer, and, only in a
@@ -27,7 +28,7 @@ export function FirstVisitNotice({
   const { t, language } = useTranslation();
   const installLabel = t('web.menu.install');
   return (
-    <div className={`${NOTICE_STRIP} border-border bg-surface-alt`}>
+    <div className={`${STRIP_LAYOUT} border-border bg-surface-alt`}>
       <Info
         size={16}
         strokeWidth={2}
