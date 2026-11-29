@@ -24,7 +24,7 @@ import { StaleTabRefusal, StorageFailure } from './storageFailure';
 
 export const DATABASE_NAME = 'kcp';
 export const STORE_NAME = 'kv';
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 export interface OpenedStorage {
   readonly adapter: StorageAdapter;

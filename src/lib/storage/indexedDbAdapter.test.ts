@@ -7,7 +7,11 @@ import {
 } from 'fake-indexeddb';
 import { putRaw, settle } from '../../../tests/support/rawIndexedDb';
 import { describeStorageAdapterContract } from '../../../tests/support/storageAdapterContract';
-import { DATABASE_NAME, openIndexedDbStorage } from './indexedDbAdapter';
+import {
+  DATABASE_NAME,
+  DATABASE_VERSION,
+  openIndexedDbStorage,
+} from './indexedDbAdapter';
 import { StaleTabRefusal, StorageFailure } from './storageFailure';
 
 let factory = new IDBFactory();
@@ -115,7 +119,9 @@ describe('openIndexedDbStorage', () => {
   });
 
   it('refuses every request as stale over a database a newer build upgraded', async () => {
-    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    const newer = await settle(() =>
+      factory.open(DATABASE_NAME, DATABASE_VERSION + 1),
+    );
     newer.close();
     const opened = await openFake();
     expect(opened.available).toBe(true);
@@ -261,7 +267,9 @@ describe('IndexedDB connection', () => {
 
   it('steps aside for a newer build that raises the version, then refuses as stale', async () => {
     const { adapter } = await openFake();
-    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    const newer = await settle(() =>
+      factory.open(DATABASE_NAME, DATABASE_VERSION + 1),
+    );
     await expect(adapter.get('k')).rejects.toBeInstanceOf(StaleTabRefusal);
     await expect(adapter.set('k', 1)).rejects.toBeInstanceOf(StaleTabRefusal);
     newer.close();
@@ -271,7 +279,9 @@ describe('IndexedDB connection', () => {
     const connections = recordConnections();
     const { adapter } = await openFake();
     dropConnection(onlyConnection(connections));
-    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    const newer = await settle(() =>
+      factory.open(DATABASE_NAME, DATABASE_VERSION + 1),
+    );
     newer.close();
     await expect(adapter.get('k')).rejects.toBeInstanceOf(StaleTabRefusal);
   });
