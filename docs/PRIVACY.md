@@ -1,16 +1,21 @@
 # Privacy policy
 
-Effective date: 2026-11-23.
+Effective date: 2026-11-29.
 
-This policy covers the KCP: Course Planner for KMITL browser extension and its project
-site. It is the privacy policy linked from the Chrome Web Store and Firefox Add-ons
-listings and from the project site, and it is published at
-https://github.com/txasw/kmitl-course-planner/blob/main/docs/PRIVACY.md.
+This policy covers the KCP: Course Planner for KMITL browser extension, its project site,
+and the web version (Beta) at https://kcp.cecs.sh/app/. It is the privacy policy linked
+from the Chrome Web Store and Firefox Add-ons listings and from the project site, and it
+is published at https://github.com/txasw/kmitl-course-planner/blob/main/docs/PRIVACY.md.
 
-KCP: Course Planner for KMITL stores your plans and settings only in your browser. It has
-no account, no server of its own, and no analytics or telemetry, and it loads no remote
-scripts or fonts. Its only network traffic is read only requests for public course data to
-the KMITL services described below.
+The extension stores your plans and settings only in your browser. It has no account, no
+server of its own, and no analytics or telemetry, and it loads no remote scripts or fonts.
+Its only network traffic is read only requests for public course data to the KMITL
+services described below.
+
+The web version also stores your plans and settings only in your browser and has no
+account and no analytics or telemetry. Its course data requests go to a forwarding service
+on the project site, described under Web version (Beta), which passes them on to the same
+KMITL services.
 
 KCP: Course Planner for KMITL is an independent student project. It is not affiliated
 with, sponsored by, or endorsed by King Mongkut's Institute of Technology Ladkrabang
@@ -145,22 +150,89 @@ read the address or the content of your other tabs. The toolbar icon and the key
 shortcut are manifest entries, not permissions. Opening or bringing forward the
 registration tab uses browser functions that need no extra permission.
 
+## Web version (Beta)
+
+The web version at https://kcp.cecs.sh/app/ (Thai) and https://kcp.cecs.sh/app/en/
+(English) runs the same planner in a web page, without the registration helper.
+
+It keeps the following in this browser's storage for kcp.cecs.sh:
+
+- Your saved plans. If saved plan data is ever unreadable, a copy is set aside in the same
+  storage so you can export it.
+- Cached public course data: the faculty, department, curriculum, and subject category
+  lists, the current registration term, and recent course search results.
+- Your interface preferences, such as the language and the display options.
+- The last search on each search tab, so the form can restore it after a reload.
+- The onboarding state: when the panel first opened, and whether and when you finished or
+  skipped the product tour.
+- When you closed the first visit notice, so it shows once.
+- The version of the web app that last loaded in this browser, so a tab left open on an
+  older version cannot overwrite what a newer version saved.
+
+| Data                                                                           | Kept for                                         |
+| ------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Saved plans                                                                    | Until you delete the plan or clear the site data |
+| A set aside copy of unreadable plan data                                       | Until you clear the site data                    |
+| Faculty, department, curriculum, and category lists, and the current term      | Used for up to 24 hours, then fetched again      |
+| Course search results                                                          | Used for up to 10 minutes, then fetched again    |
+| Preferences, last search per tab, onboarding state, notice record, app version | Until changed or until you clear the site data   |
+
+None of this data is uploaded as it is stored. What searches and plan checks send, and what
+the service that answers them keeps, is as follows.
+
+- Searches, and the checks that run when you open a plan, send the search each entry came
+  from, such as the term, the faculty, the curriculum, or a subject id, to
+  https://kcp.cecs.sh/api. A plan check sends the searches of all its entries within a few
+  seconds, so together they show which subjects or groups the plan contains. The plan
+  file, its name, and your settings are not sent.
+- A Cloudflare Worker at kcp.cecs.sh/api forwards only the listed public read requests to
+  regis.reg.kmitl.ac.th and api.reg.kmitl.ac.th. It builds each request itself and copies
+  no cookie or header from your browser. It sets no cookie. It has no logging of its own:
+  Workers logs and invocation logs are off.
+- It keeps copies of course data only, keyed by the search and shared between visitors,
+  for up to one minute for search results and one day for the reference lists and the
+  current term, in the Cloudflare data centre that served the request. A search that
+  failed is remembered, by the search alone, for 15 seconds.
+- Cloudflare receives your IP address to deliver the site, under its own privacy policy.
+  The Worker uses a salted hash of it as the key of a short rate limit counter and stores
+  no address.
+- A Cloudflare rule refuses requests to kcp.cecs.sh/api that do not come from the web
+  version, such as requests from other sites, before they reach the Worker. A request it
+  refuses can appear in the site owner's Cloudflare security log with the sender's IP
+  address, browser details such as the user agent, the country and network it came from,
+  and the requested address, including the search. Requests from the web version itself
+  are not refused by that rule.
+- KMITL receives each forwarded request from Cloudflare with a header that names the
+  cecs.sh domain. KCP does not pass your address on. Until a test confirms that no address
+  header is added on the way, KMITL may receive your IP address.
+- Your browser never contacts KMITL from the web version, except when you open the
+  official timetable link, which opens the KMITL site in a new tab.
+- Clearing site data deletes your plans, and some browsers, Safari among them, can delete
+  them after a period without a visit. Export a plan to keep a copy. On a shared computer,
+  delete your plans before you leave, or use a private window.
+- The web version has no account, no analytics, no registration helper, and no
+  diagnostics, and it never runs on the KMITL site.
+
 ## Website
 
 The project site at https://kcp.cecs.sh/ (Thai) and https://kcp.cecs.sh/en/ (English) is a
-static site served by Cloudflare. It sets no cookies, runs no analytics or tracking, and
-loads its fonts, styles, scripts, and images only from its own address, which its Content
-Security Policy enforces. Cloudflare receives each request, including your IP address, in
-order to deliver and protect the site, under the Cloudflare privacy policy at
-https://www.cloudflare.com/privacypolicy/. The project adds no logging of its own and sees
-only the aggregate traffic counts that Cloudflare shows every site owner. Links to the
-stores and to GitHub lead to sites with their own privacy policies.
+static site served by Cloudflare; its one service, at https://kcp.cecs.sh/api, is the
+forwarding service of the web version described above. The site sets no cookies, runs no
+analytics or tracking, and loads its fonts, styles, scripts, and images only from its own
+address, which its Content Security Policy enforces. Cloudflare receives each request,
+including your IP address, in order to deliver and protect the site, under the Cloudflare
+privacy policy at https://www.cloudflare.com/privacypolicy/. The project adds no logging
+of its own. It sees the aggregate traffic counts that Cloudflare shows every site owner,
+and, for requests to kcp.cecs.sh/api that the rule above refuses, the security log entry
+with the sender's IP address, browser details, the country and network, and the requested
+address. Links to the stores and to GitHub lead to sites with their own privacy policies.
 
 ## Diagnostics
 
-Development builds include a diagnostics view for catching changes in the course data
-during development. It exists only in the development flavor, never in the published
-extension, and any report it produces stays on your device.
+Development builds of the extension include a diagnostics view for catching changes in the
+course data during development. It exists only in the development flavor, never in the
+published extension, and any report it produces stays on your device. The web version has
+no diagnostics flavor.
 
 ## Changes to this policy
 
