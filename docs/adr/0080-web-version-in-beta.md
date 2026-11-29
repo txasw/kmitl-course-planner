@@ -425,7 +425,10 @@ the capture fixtures, fails on any request to another origin or any CSP violatio
 search tabs, placement, several plans, a plan check, every export template, copy image, copy as
 text, the Beta labels, the notices, axe, and a text fit sweep at 360, 390, 768, and 1366 px in both
 languages. Touch drag is not automated in WebKit, whose Playwright driver has no raw touch input; it
-is checked by hand on an iPhone during the dark launch.
+is checked by hand on an iPhone during the dark launch. The test WebKit never settles a pending
+image item, so there copy image is checked up to the clipboard write, which a stand in records as
+begun inside the press with a PNG behind it; that Safari keeps the image is checked by hand in the
+same pass.
 
 ## Before launch
 
@@ -434,7 +437,8 @@ Workers Free and the CPU of the reference check, measured on a throwaway Worker 
 captures; which headers reach a server the project controls through a newly built request; and a
 dark launch, one release with the forwarder and the app deployed while the landing button still
 reads Coming soon, in which the owner runs one search per tab and one plan check by address,
-records the content type the upstream returns, and places one section by touch on an iPhone.
+records the content type the upstream returns, and on an iPhone places one section by touch and
+copies the poster image into another app.
 
 ## Revisit triggers
 

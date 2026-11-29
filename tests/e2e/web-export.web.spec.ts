@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
+import { z } from 'zod';
 import {
   EXPORT_TEMPLATES,
   templateOutputHeight,
@@ -71,8 +72,8 @@ test('copies the plan as text', async ({ page, browserName }) => {
 });
 
 // The image write stays pending in the WebKit build Playwright runs, which never settles a
-// promise valued clipboard item, so the image copy is checked in Chromium, and on an
-// iPhone and in Safari by hand.
+// promise valued clipboard item, so the real clipboard is read in Chromium, and the WebKit
+// case below checks what the app hands the clipboard instead.
 test('copies the poster image', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the test WebKit never settles it');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -90,4 +91,70 @@ test('copies the poster image', async ({ page, browserName }) => {
   });
   // The PNG signature, so the clipboard holds an image rather than an empty item.
   expect(head).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+});
+
+const recordedWrites = z.array(
+  z.object({
+    /** Whether the write began within the dispatch of the press that asked for it. */
+    inPress: z.boolean(),
+    /** The first bytes of the image the clipboard item resolved to, or null. */
+    head: z.array(z.number()).nullable(),
+  }),
+);
+
+// WebKit takes an image only from a write that begins inside the press (ADR-0080). The
+// clipboard write is replaced with one that records whether it began while the press was
+// still being dispatched, before any capture work could finish, and resolves the pending
+// item, so the page reports a copy. Whether Safari then keeps the image is checked by hand
+// on an iPhone and in Safari.
+test('writes the poster image inside the press in WebKit', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'webkit', 'Chromium reads the real clipboard');
+  await page.addInitScript(() => {
+    const writes: unknown[] = [];
+    Reflect.set(window, 'kcpClipboardWrites', writes);
+    // Set as a press starts and cleared by the first task after its dispatch.
+    let pressing = false;
+    window.addEventListener(
+      'click',
+      () => {
+        pressing = true;
+        setTimeout(() => {
+          pressing = false;
+        }, 0);
+      },
+      true,
+    );
+    Object.defineProperty(navigator.clipboard, 'write', {
+      value: async (items: ClipboardItem[]) => {
+        const record: { inPress: boolean; head: number[] | null } = {
+          inPress: pressing,
+          head: null,
+        };
+        writes.push(record);
+        const item = items.find((entry) => entry.types.includes('image/png'));
+        if (item !== undefined) {
+          const blob = await item.getType('image/png');
+          record.head = Array.from(
+            new Uint8Array(await blob.slice(0, 8).arrayBuffer()),
+          );
+        }
+      },
+    });
+  });
+  await openExportWithPlan(page);
+  await page.getByRole('button', { name: 'คัดลอกรูปภาพ', exact: true }).click();
+  await expect(page.getByText(th['preview.imageCopied'] ?? '')).toBeVisible({
+    timeout: 15_000,
+  });
+  const writes = recordedWrites.parse(
+    await page.evaluate((): unknown =>
+      Reflect.get(window, 'kcpClipboardWrites'),
+    ),
+  );
+  expect(writes).toEqual([
+    { inPress: true, head: [137, 80, 78, 71, 13, 10, 26, 10] },
+  ]);
 });
