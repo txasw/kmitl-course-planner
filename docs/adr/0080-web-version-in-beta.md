@@ -122,15 +122,17 @@ receive the address. The Worker never retries, and it drops every upstream respo
 The teach table body is never decoded in the Worker, because Workers Free allows 10 ms of CPU per
 request and the largest capture is 1.7 MB. A declared length over 8 MiB is refused before reading.
 A body whose declared length is within the cap and which carries no content encoding is read
-natively and its size checked again after the read; any other body is read as a stream whose length
-is counted and which is cancelled once it passes 8 MiB, as recorded under Before launch. It is
+natively through the runtime's fixed length stream, which errors as soon as more bytes arrive than
+were declared, so the declared length bounds that read however the upstream frames the body; any
+other body is read as a stream whose length is counted and which is cancelled once it passes 8 MiB,
+as recorded under Before launch. It is
 cached only when, after an optional byte order mark and whitespace, its first byte is `[` and its
 last byte that is not whitespace is `]`. The content type is not checked, because no upstream
 content type has been observed; the dark launch records it here. The reference bodies, 207 KB at
 most, are parsed and checked with the shared list schemas under a 1 MiB cap before they are kept
-for a day. The CPU of that parse was measured before launch, as recorded under Before launch, and
-is read again in the dark launch; if the curriculum route exceeds 5 ms at the 99th percentile it
-moves to the byte check with a one hour copy, recorded here. The browser then validates every
+for a day. The CPU of that parse was measured before launch, as recorded under Before launch,
+where one run went over 5 ms, and is read again in the dark launch; if the curriculum route exceeds
+5 ms at the 99th percentile there it moves to the byte check with a one hour copy, recorded here. The browser then validates every
 response in full with the same schemas as the extension, as rule 5 requires; the Worker's check
 decides only what may be cached.
 
@@ -444,27 +446,43 @@ records the content type the upstream returns, and on an iPhone places one secti
 copies the poster image into another app.
 
 The first check was done on 2026-11-29 on a throwaway Worker on Workers Free, deleted afterwards,
-with its CPU time read through `wrangler tail`. The rate limit binding works on Workers Free, and
-its counting is approximate: with a limit of 5 per 60 seconds, the seventh call was the first one
-refused. A rate limit call alone and an empty handler each took 0 ms of CPU. Reading the committed
-curriculum capture, about 207 KB, and checking it with its schema took 2 to 3 ms at the median and
-7 ms at most. Reading the committed 1.7 MB teach table capture and running the byte check took
-7 ms at the median and 10 ms at most, too close to the 10 ms limit. The cost was the JavaScript
-loop that read the body: on that body, held in memory, it read 415 chunks of about 4 KB, which
-took about 7 ms and up to 13 ms. A native read of the whole body followed by the byte check took
-about 1 ms on the same bytes. A reader that fills a buffer in 1 MiB steps took 4 ms at the median
-and 12 ms at most, so it was not adopted.
+with its CPU time read through `wrangler tail`, which reports whole milliseconds. Each case below
+was a separate request, and the sample counts are the requests of that case across four tail
+sessions. The rate limit binding works on Workers Free, and its counting is approximate: with a
+limit of 5 per 60 seconds, the seventh call was the first one refused. A rate limit call alone, 7
+runs, and an empty handler, 13 runs, each took 0 ms of CPU.
+
+Reading the committed curriculum capture, 227 KB, and checking it with its schema took 2 ms at the
+median and 7 ms at most over 19 runs. With 19 runs the 99th percentile is the maximum, so by the
+5 ms rule the route would move to the byte check. It does not move yet: the 7 ms came from one run,
+the other 18 took 4 ms or less, 19 runs are too few to tell a 99th percentile from one slow run, and
+the live body arrives in network chunks that the check did not reproduce. The dark launch reads the
+route again on live bodies, and the rule is applied to those figures.
+
+Reading the committed 1.7 MB teach table capture through the counting loop and running the byte
+check took 7 ms at the median and 10 ms at most over 28 runs, too close to the 10 ms limit. To find
+the cost, the loop alone was run as its own case, 8 runs on the same bytes held in memory, reading
+415 chunks of about 4 KB with no byte check: 7 ms at the median and 13 ms at most. Its maximum is
+above that of the full read because the two came from separate requests whose CPU varies by a few
+milliseconds. Runs of 12 and 13 ms were served, not refused, so the limit is not enforced to the
+millisecond, and the design does not rely on that. A native read of the whole body followed by the
+byte check took 1 ms in each of 11 runs on the same bytes. A reader that fills a buffer in 1 MiB
+steps took 4 ms at the median and 12 ms at most over 12 runs, so it was not adopted.
 
 The body read changed as a result. A `Content-Length` counts as declared only when it is a string
 of ASCII digits; any other value, such as an empty one, a negative one, or a list, is treated as
 absent. A declared length over the cap is still refused before any byte is read. When the declared
 length is within the cap and the response has no `Content-Encoding`, or `identity`, the body is
-read natively in one call, and its size is checked against the cap again after the read, because
-a declared length is not proof of the size. In every other case the counting loop stays, since the
-runtime may decode a compressed body to far more bytes than were declared, and a native read could
-then fill the isolate before any check. The chunk sizes the upstream sends over the network are not
-known, so the dark launch reads the CPU of the teach table and curriculum routes again, and the
-curriculum route is held to the 5 ms rule at the 99th percentile there.
+read natively in one call through the runtime's `FixedLengthStream` of the declared length. That
+stream errors once more bytes arrive than were declared, and when the body ends short, so the read
+is bounded by the declared length by construction, not by how the runtime frames a fetched body,
+and a body of any other length is refused, as a broken stream is. Its size is checked against the
+cap once more after the read. In every other case the counting loop stays, since the runtime may
+decode a compressed body to far more bytes than were declared, which a fixed length read would
+refuse. The throwaway check measured the native read without the fixed length stream, and the chunk
+sizes the upstream sends over the network are not known, so the dark launch reads the CPU of the
+teach table and curriculum routes again, and the curriculum route is held to the 5 ms rule at the
+99th percentile there.
 
 ## Revisit triggers
 
