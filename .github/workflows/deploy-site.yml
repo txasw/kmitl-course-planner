@@ -1,13 +1,20 @@
 name: Deploy site
 
-# Deploys the landing site at https://kcp.cecs.sh/ (ADR-0066, ADR-0080). The release
-# workflow calls it with the released commit when a version is tagged. A dispatch from
-# main with a released tag deploys that tag again, which is also how a deploy rolls back.
-# The build job installs and runs the repository's code without any Cloudflare secret.
-# The deploy job runs in the cloudflare-production environment, which waits for the
-# owner's approval, runs no package the build job installed, and publishes the committed
-# site/ from the checked commit rather than any file the build job wrote, so no dependency
-# script runs while the token is in scope and none can change what is published.
+# Deploys the site at https://kcp.cecs.sh/ (ADR-0066, ADR-0080): the landing pages and, for
+# a commit that carries the Worker deploy, the web app and the Worker that forwards /api. A
+# commit carries it when it has scripts/deploy/check-artifact.mjs, which came with the
+# deployed Worker configuration; worker/index.ts alone is not the sign, because it existed
+# on main before the configuration ran it. The release workflow calls it with the released
+# commit when a version is tagged. A dispatch from main with a released tag deploys that
+# tag again, which is also how a deploy rolls back; a tag without the Worker deploys its
+# static site alone, as its release did. The build job installs and runs the repository's
+# code without any Cloudflare secret, builds the app and the Worker bundle, and uploads
+# them as one artifact. The deploy job runs in the cloudflare-production environment, which
+# waits for the owner's approval. It reads the Wrangler configuration and the landing pages
+# from the checked commit, never from a file the build job wrote, checks the artifact's
+# shape and text with a script from that commit before it installs anything, and runs no
+# package the build job installed, so no dependency script runs while the token is in scope
+# and none can change the configuration or the landing pages.
 
 on:
   workflow_call:
@@ -104,13 +111,42 @@ jobs:
             echo "::error::site/ differs from what pnpm site:build renders"
             exit 1
           fi
-      # Validates the configuration and reads the assets without a token. For a
-      # configuration with assets alone the output is only the no op Worker that Wrangler
-      # generates again at deploy, so it is not kept.
+      # A commit with the Worker also ships the web app, which is not committed. Its build
+      # guard fails on registration or diagnostics code, the canary, a write name, or a
+      # second script.
+      - name: Build the web app
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        run: pnpm site:app
+      # The pins the deploy relies on: the route table and its reference literals, the
+      # egress allowlist and the one function it sends, the header sets, and the write
+      # name scan over the sources and the built app.
+      - name: Run the deploy tests
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        run: |
+          pnpm exec vitest run --project worker-node worker/routes.test.ts worker/egress.test.ts worker/headers.test.ts
+          pnpm exec vitest run --project unit tests/scripts/write-names.test.ts
+      # Validates the configuration and reads the assets without a token. With the Worker
+      # the output is the bundle the deploy job uploads as it is. For a configuration with
+      # assets alone it is only the no op Worker that Wrangler generates again at deploy,
+      # so it is not kept.
       - name: Dry run the deploy
         env:
           WRANGLER_SEND_METRICS: 'false'
-        run: pnpm exec wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/wrangler-dry"
+        run: pnpm exec wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/deploy/worker"
+      # The check the deploy job runs on what it downloads, run here too, so a build the
+      # deploy would refuse fails before the owner is asked to approve it.
+      - name: Stage and check the app and the Worker bundle
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        run: |
+          cp -R site/app "${RUNNER_TEMP}/deploy/app"
+          node scripts/deploy/check-artifact.mjs "${RUNNER_TEMP}/deploy"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        with:
+          name: site-deploy
+          path: ${{ runner.temp }}/deploy/
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     name: deploy
@@ -129,9 +165,11 @@ jobs:
     steps:
       # The configuration and the pages come from the commit the build job checked, never
       # from anything the build job wrote, so a package it ran can neither add a build
-      # command that would run beside the token nor change what is published. site/ is
+      # command that would run beside the token nor change the landing pages. site/ is
       # committed and the build job proved it current, so these are the reviewed bytes.
-      # The manifest and the lockfile come with them for the install below.
+      # The manifest and the lockfile come with them for the install below, and the
+      # artifact check with the two modules it reads, whose presence says whether this
+      # commit deploys the Worker.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.build.outputs.commit }}
@@ -141,22 +179,57 @@ jobs:
             /site/
             /package.json
             /pnpm-lock.yaml
+            /scripts/deploy/
+            /scripts/shipped-text.mjs
+            /scripts/write-names.mjs
           sparse-checkout-cone-mode: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # No dependency cache here: a cache saved by a job that ran dependency code could
       # hold altered files, while a fresh install checks every package against its
       # integrity hash in the lockfile.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      # The app and the Worker bundle are not committed, so they come from the build job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        with:
+          name: site-deploy
+          path: ${{ runner.temp }}/deploy
+      # Before anything is installed, a script from the checked commit that uses the Node
+      # standard library alone refuses any path beyond the two app pages, one script and
+      # one stylesheet, and the bundle with its note, and any file that holds the debug
+      # canary or a registration write name.
+      - name: Check the app and the Worker bundle
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        run: node scripts/deploy/check-artifact.mjs "${RUNNER_TEMP}/deploy"
+      - name: Place the app beside the landing pages
+        if: hashFiles('scripts/deploy/check-artifact.mjs') != ''
+        run: |
+          if [ -e site/app ]; then
+            echo "::error::the commit carries site/app, which only the build makes"
+            exit 1
+          fi
+          cp -R "${RUNNER_TEMP}/deploy/app" site/app
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # The frozen install resolves the whole tree, Wrangler and every package it loads,
       # from the lockfile entries and their hashes, with lifecycle scripts disabled. Only
-      # Wrangler runs afterwards, and nothing from the build job is present.
+      # Wrangler runs afterwards, and no package from the build job is present.
       - name: Install from the lockfile
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # With the Worker, --no-bundle uploads the checked bundle as it is, named on the
+      # command line in place of the entry in the configuration, so nothing is bundled or
+      # built while the token is in scope. The assets are site/ with the app in place.
+      # Without it, --keep-vars keeps the dashboard kill switch, because the configuration
+      # of a tag from before the Worker does not set keep_vars, and a deploy that dropped
+      # the variable would leave the next Worker deploy forwarding to KMITL.
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-        run: ./node_modules/.bin/wrangler deploy
+        run: |
+          if [ -f scripts/deploy/check-artifact.mjs ]; then
+            ./node_modules/.bin/wrangler deploy --config wrangler.jsonc --no-bundle "${RUNNER_TEMP}/deploy/worker/index.js"
+          else
+            ./node_modules/.bin/wrangler deploy --keep-vars
+          fi

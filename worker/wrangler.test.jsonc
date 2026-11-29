@@ -2,12 +2,12 @@
 // It declares the four rate limit bindings of the proxy at the limits the Worker is
 // written for, and a test salt for the client key, so the runtime tests run the local
 // bindings and the data centre cache in workerd. The deployed configuration is
-// wrangler.jsonc, which a later change gives the same bindings with their own
-// namespaces; the kill switch variable is never set in either file. The request signal
+// wrangler.jsonc, which declares the same bindings at the same limits in namespaces of
+// its own; the kill switch variable is never set in either file. The request signal
 // flag makes the signal of an incoming request abort when its client disconnects, which
 // the handler needs to leave nothing behind for a client that went away; it is on by
 // default only from the 2026-11-17 compatibility date, so the deployed configuration
-// must set it as well once it runs the Worker.
+// sets it as well.
 {
   "name": "kcp-worker-runtime-test",
   "compatibility_date": "2026-11-01",

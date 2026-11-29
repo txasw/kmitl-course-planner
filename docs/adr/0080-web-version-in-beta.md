@@ -95,8 +95,8 @@ digits, and each flag `true` or `false`. A query over 512 characters, a repeated
 value, or a key the mode does not take is refused with 400, and so is any query on a reference
 path. The upstream address is built with `URLSearchParams` over the checked keys in sorted order,
 so every value is percent encoded. The six paths are the Worker's own exact match; Cloudflare's
-URL normalization, on by default, runs before the Worker and may turn some encoded or doubled
-paths into an allowlisted one, which is harmless because it never yields a path outside the
+URL normalization, on by default, runs before the Worker and may turn some paths with encoded
+unreserved characters or dot segments into an allowlisted one, which is harmless because it never yields a path outside the
 six. One module holds the only `fetch` call, and it refuses any
 address outside a frozen allowlist before calling: the five reference strings, and for the teach
 table the regis origin, the path `/api/`, and exactly one `function`, `get-teach-table-show`. The
@@ -211,7 +211,7 @@ whose `Origin` is present and not `https://kcp.cecs.sh`. A WAF custom rule refus
 requests at the edge before they count as Worker requests. This is friction against pages that
 would turn their visitors into a load on the registrar. It is not authentication: any program
 outside a browser can send the header, and the service is open on purpose. `robots.txt` disallows
-`/api/`.
+`/api`, a prefix that covers `/api` and every path under it.
 
 ### The app
 
@@ -300,9 +300,9 @@ deploy job reads the Wrangler configuration and the committed site from the rele
 never from a file the build job wrote, installs again from the lockfile with lifecycle scripts
 disabled and no cache, so every package Wrangler loads matches its locked hash, and sets the token
 only on its single Wrangler deploy step, so no dependency script, test, or configured build
-command runs while the token is in scope and no build job package changes what is published. How
-the app and the Worker bundle, which are not committed, reach the deploy job without a build job
-package being able to alter them is decided with the release that adds them. A rollback to a tag
+command runs while the token is in scope and no build job package changes the configuration or the
+committed pages. How the app and the Worker bundle, which are not committed, reach the deploy job,
+and what that does and does not guarantee, is recorded in the amendment below. A rollback to a tag
 from before this record deploys that release's static site alone. Workers Builds is disconnected, so
 nothing deploys from a push to `main`, and a landing change goes live with the next release. The
 Worker configuration turns observability and invocation logs off and sets no log push, no tail
@@ -484,9 +484,63 @@ sizes the upstream sends over the network are not known, so the dark launch read
 teach table and curriculum routes again, and the curriculum route is held to the 5 ms rule at the
 99th percentile there.
 
+The second check was not run. The project has no server of its own outside Cloudflare to receive
+the request, and a server on Cloudflare would not show what a destination outside it receives. The
+privacy policy therefore keeps the sentence that KMITL may receive the visitor's IP address until a
+test confirms that no address header is added on the way, and that sentence changes only after such
+a check is run, through an amendment to this record.
+
 ## Revisit triggers
 
 KMITL changes an endpoint or its parameters, the daily request limit or the busy rate is reached
 in practice, the header test shows a client address reaches KMITL, Cloudflare changes what Workers
 Free includes, or the owner asks for a feature that needs registration code, diagnostics, or a new
 upstream function.
+
+## Amendment, 2026-11-29: the app and the Worker in the release deploy
+
+The release that runs the Worker deploys the app and the Worker bundle from one artifact of the
+build job. The deploy job keeps reading the Wrangler configuration and the committed landing pages
+from the released commit through its sparse checkout, downloads the artifact, and checks it with a
+committed script before it installs anything.
+
+For a commit that carries the Worker deploy, the build job, which holds no secret, builds the app,
+runs the route table, egress allowlist, header, and write name tests, and runs
+`wrangler deploy --dry-run --outdir`, which writes the bundle `index.js` and a `README.md` note. It stages the app and those two
+files in one folder, checks the folder, and uploads it. The deploy job downloads it and runs
+`scripts/deploy/check-artifact.mjs`, taken from the commit with the two lists it reads and run with
+Node alone over the standard library: the folder must hold the two app pages, exactly one script and
+one stylesheet under `app/assets`, and the bundle with its note, nothing else and no link or special
+file, and no file may hold the debug canary or a registration write name. The deploy job then places
+the app beside the landing pages, installs Wrangler from the lockfile with lifecycle scripts disabled
+and no cache as before, and runs one `wrangler deploy --no-bundle` step that names the checked
+bundle on the command line in place of the configured entry, so Wrangler bundles and builds nothing,
+and uploads the assets directory of the configuration with the app in it. The token and the account
+id are set on that step alone. The `web` job of the ci workflow runs the same dry run and check, so a
+pull request fails on what the deploy would refuse.
+
+A commit carries the Worker deploy when it has `scripts/deploy/check-artifact.mjs`. The Worker
+entry is not the sign, because `worker/index.ts` reached `main` before the configuration ran it, so
+a tag cut in between would have taken the Worker path without the check it needs. A tag without the
+check deploys its committed static site alone, as its release did, with
+`wrangler deploy --keep-vars`: the configuration of a tag from before the Worker does not set
+`keep_vars`, and a deploy without the flag would drop the dashboard `UPSTREAM_MODE`, so the next
+release would bring the forwarder up as on although the owner had turned it off.
+
+This does not make the build job's output trusted. The packages the build job installs, pinned by
+their lockfile hashes, build the app and the bundle, so a package that misbehaved there could change
+what they contain within the shape and the scans the check allows. What the design guarantees is
+narrower: no build job package runs while the token is in scope, none can change the configuration,
+which could otherwise add a build command beside the token, or the committed landing pages, and the
+deploy job checks the shape and the text of what it publishes with code from the reviewed commit.
+Building again in the deploy job was rejected, because it would run those packages beside the token.
+
+The four rate limit bindings use the account's namespaces 8001 for `UPSTREAM_CLIENT`, 8002 for
+`UPSTREAM_BUDGET`, 8003 for `UPSTREAM_KEY`, and 8004 for `UPSTREAM_FAILURES`, at the limits of the
+workerd test configuration; the test and end to end configurations use other ids, which never reach
+the account. The owner sets the salt of the client key once as a Worker secret, which no committed
+file holds, and the kill switch stays a dashboard variable that the configuration never sets.
+
+`/app/assets/*` keeps its one year immutable cache even for a 404 answer. Asset names are content
+hashes, a new build never reuses a name with other content, and the app pages are revalidated on
+every visit, so a cached 404 can only be for a name no current page asks for.
