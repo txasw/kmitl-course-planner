@@ -6,8 +6,21 @@ import { z } from 'zod';
 
 // Pins the properties the site deploy relies on (ADR-0080): the token reaches one step
 // of one job in the cloudflare-production environment, that job runs no package the
-// build job installed, inputs reach scripts only through env, and every action in every
-// workflow is pinned by commit SHA.
+// build job installed and checks the one artifact it takes from it before installing
+// anything, inputs reach scripts only through env, and every action in every workflow is
+// pinned by commit SHA.
+
+/** Whether a step runs only for a commit that carries the Worker. */
+const FOR_WORKER = "hashFiles('scripts/deploy/check-artifact.mjs') != ''";
+
+const DEPLOY_RUN = [
+  'if [ -f scripts/deploy/check-artifact.mjs ]; then',
+  '  ./node_modules/.bin/wrangler deploy --config wrangler.jsonc --no-bundle "${RUNNER_TEMP}/deploy/worker/index.js"',
+  'else',
+  '  ./node_modules/.bin/wrangler deploy --keep-vars',
+  'fi',
+  '',
+].join('\n');
 
 const WORKFLOWS = resolve(process.cwd(), '.github', 'workflows');
 
@@ -16,6 +29,7 @@ const stringMap = z.record(z.string(), z.string());
 const stepSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
+  if: z.string().optional(),
   uses: z.string().optional(),
   run: z.string().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
@@ -199,10 +213,13 @@ describe('deploy-site workflow', () => {
       CLOUDFLARE_ACCOUNT_ID: '${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
       WRANGLER_SEND_METRICS: 'false',
     });
-    expect(step?.run).toBe('./node_modules/.bin/wrangler deploy');
+    // The bundle is uploaded as the build job wrote it, named in place of the entry in the
+    // configuration, so Wrangler bundles nothing; a tag without the Worker deploys its
+    // static site as before.
+    expect(step?.run).toBe(DEPLOY_RUN);
   });
 
-  it('runs only Wrangler, installed from the lockfile, while the token is in scope', () => {
+  it('checks the artifact before installing, then runs only Wrangler with the token', () => {
     const deploySteps = steps(deployJob);
     // The checkout comes first, so every later step works on the checked commit alone.
     const checkout = deploySteps[0];
@@ -210,17 +227,46 @@ describe('deploy-site workflow', () => {
     expect(checkout?.with).toEqual({
       ref: '${{ needs.build.outputs.commit }}',
       'persist-credentials': false,
-      'sparse-checkout':
-        '/wrangler.jsonc\n/site/\n/package.json\n/pnpm-lock.yaml\n',
+      'sparse-checkout': [
+        '/wrangler.jsonc',
+        '/site/',
+        '/package.json',
+        '/pnpm-lock.yaml',
+        '/scripts/deploy/',
+        '/scripts/shipped-text.mjs',
+        '/scripts/write-names.mjs',
+        '',
+      ].join('\n'),
       'sparse-checkout-cone-mode': false,
     });
+
+    const order = deploySteps.map(
+      (step) => step.uses?.replace(/@.*$/, '') ?? step.name,
+    );
+    expect(order).toEqual([
+      'actions/checkout',
+      'actions/setup-node',
+      'actions/download-artifact',
+      'Check the app and the Worker bundle',
+      'Place the app beside the landing pages',
+      'pnpm/action-setup',
+      'Install from the lockfile',
+      'Deploy to Cloudflare',
+    ]);
+    for (const step of deploySteps.slice(2, 5)) {
+      expect(step.if, order[deploySteps.indexOf(step)]).toBe(FOR_WORKER);
+    }
 
     const runs = deploySteps.flatMap((step) =>
       step.run === undefined ? [] : [step.run],
     );
-    expect(runs).toEqual([
+    expect(runs[0]).toBe(
+      'node scripts/deploy/check-artifact.mjs "${RUNNER_TEMP}/deploy"',
+    );
+    expect(runs[1]).toContain('cp -R "${RUNNER_TEMP}/deploy/app" site/app');
+    expect(runs.slice(2)).toEqual([
       'pnpm install --frozen-lockfile --ignore-scripts',
-      './node_modules/.bin/wrangler deploy',
+      DEPLOY_RUN,
     ]);
     for (const step of deploySteps) {
       if (step.uses?.startsWith('actions/setup-node@') === true) {
@@ -229,13 +275,65 @@ describe('deploy-site workflow', () => {
     }
   });
 
-  it('gives the build job no channel into the deploy but the commit', () => {
-    for (const step of [...steps(buildJob), ...steps(deployJob)]) {
-      expect(step.uses ?? '', step.name).not.toMatch(
-        /^actions\/(?:upload|download)-artifact@|^actions\/cache/,
+  it('gives the build job no channel into the deploy but the commit and one artifact', () => {
+    // The deploy job's setup-node step takes no cache input, as the test above pins.
+    const transfers = (found: Job) =>
+      steps(found).filter((step) =>
+        /^actions\/(?:upload|download)-artifact@|^actions\/cache/.test(
+          step.uses ?? '',
+        ),
       );
-    }
+    const [upload, ...otherUploads] = transfers(buildJob);
+    expect(otherUploads).toEqual([]);
+    expect(upload?.uses).toMatch(/^actions\/upload-artifact@/);
+    expect(upload?.if).toBe(FOR_WORKER);
+    expect(upload?.with).toEqual({
+      name: 'site-deploy',
+      path: '${{ runner.temp }}/deploy/',
+      'retention-days': 1,
+      'if-no-files-found': 'error',
+    });
+    const [download, ...otherDownloads] = transfers(deployJob);
+    expect(otherDownloads).toEqual([]);
+    expect(download?.uses).toMatch(/^actions\/download-artifact@/);
+    expect(download?.with).toEqual({
+      name: 'site-deploy',
+      path: '${{ runner.temp }}/deploy',
+    });
     expect(Object.keys(buildJob.outputs ?? {})).toEqual(['commit']);
+  });
+
+  it('builds, tests, stages, and checks the app and the bundle it uploads', () => {
+    const buildSteps = steps(buildJob);
+    const named = (name: string) => {
+      const found = buildSteps.find((step) => step.name === name);
+      if (found === undefined) throw new Error(`no build step ${name}`);
+      return found;
+    };
+    expect(named('Build the web app')).toMatchObject({
+      if: FOR_WORKER,
+      run: 'pnpm site:app',
+    });
+    const tests = named('Run the deploy tests');
+    expect(tests.if).toBe(FOR_WORKER);
+    for (const file of [
+      'worker/routes.test.ts',
+      'worker/egress.test.ts',
+      'worker/headers.test.ts',
+      'tests/scripts/write-names.test.ts',
+    ]) {
+      expect(tests.run, file).toContain(file);
+    }
+    // The dry run runs for every commit and writes where the staging reads it.
+    expect(named('Dry run the deploy')).toMatchObject({
+      run: 'pnpm exec wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/deploy/worker"',
+    });
+    expect(named('Dry run the deploy').if).toBeUndefined();
+    const stage = named('Stage and check the app and the Worker bundle');
+    expect(stage.if).toBe(FOR_WORKER);
+    expect(stage.run).toContain(
+      'node scripts/deploy/check-artifact.mjs "${RUNNER_TEMP}/deploy"',
+    );
   });
 
   it('checks out without persisting the repository token', () => {
@@ -274,7 +372,7 @@ describe('ci workflow', () => {
     const runs = steps(web).flatMap((step) =>
       step.run === undefined ? [] : [step.run.trim()],
     );
-    expect(runs).toHaveLength(4);
+    expect(runs).toHaveLength(6);
     expect(runs[0]).toBe('pnpm install --frozen-lockfile');
     expect(runs[1]).toBe('pnpm site:app');
     expect(runs[2]).toContain(
@@ -283,6 +381,17 @@ describe('ci workflow', () => {
     expect(runs[2]).toContain('-ne 1');
     expect(runs[3]).toBe(
       'pnpm exec vitest run --project unit tests/scripts/write-names.test.ts',
+    );
+    // The same dry run and check as the release deploy, so a pull request meets what
+    // the deploy would refuse.
+    expect(runs[4]).toBe(
+      'pnpm exec wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/deploy/worker"',
+    );
+    expect(runs[5]).toBe(
+      [
+        'cp -R site/app "${RUNNER_TEMP}/deploy/app"',
+        'node scripts/deploy/check-artifact.mjs "${RUNNER_TEMP}/deploy"',
+      ].join('\n'),
     );
   });
 });

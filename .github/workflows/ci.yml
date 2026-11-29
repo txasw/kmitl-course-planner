@@ -181,6 +181,17 @@ jobs:
           fi
       - name: Scan the web app for registration write names
         run: pnpm exec vitest run --project unit tests/scripts/write-names.test.ts
+      # The release deploy uploads the bundle a dry run writes, beside the app, and
+      # refuses any other path, the debug canary, or a write name in either, so a pull
+      # request meets the same dry run and the same check here. It needs no token.
+      - name: Dry run the Worker deploy
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm exec wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/deploy/worker"
+      - name: Check what the deploy would publish
+        run: |
+          cp -R site/app "${RUNNER_TEMP}/deploy/app"
+          node scripts/deploy/check-artifact.mjs "${RUNNER_TEMP}/deploy"
 
   security:
     name: security
