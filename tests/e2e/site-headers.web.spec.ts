@@ -120,6 +120,13 @@ const STATIC_CASES: readonly StaticCase[] = [
   { path: '/app/', status: 200, blocks: ['/*', '/app/'] },
   { path: '/app/en/', status: 200, blocks: ['/*', '/app/en/'] },
   { path: builtAppScript, status: 200, blocks: ['/*', '/app/assets/*'] },
+  // The 404 page answers a missing app file under that file's year long cache rule, as it
+  // does a missing landing asset, since a rule cannot match on status (site/_headers).
+  {
+    path: '/app/assets/missing.js',
+    status: 404,
+    blocks: ['/*', '/app/assets/*'],
+  },
 ];
 
 test.beforeEach(({ browserName }) => {
