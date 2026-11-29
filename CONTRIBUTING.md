@@ -100,13 +100,17 @@ User facing copy and documentation use plain, neutral, professional English, and
 Thai copy follows the same tone. Do not use emoji, decorative punctuation, or
 marketing language. Use icon components for visual affordances.
 
-## Landing site deploys
+## Site deploys
 
-The project site at https://kcp.cecs.sh/ is the committed `site/` folder, rendered by
-`pnpm site:build` from `scripts/landing` and served by Cloudflare Workers static assets as
-`wrangler.jsonc` describes (ADR-0066). The workflow `.github/workflows/deploy-site.yml`
-deploys it when a version is released, after the owner approves the deploy (ADR-0080).
-Once Workers Builds is retired, as described below, a merge to `main` alone deploys nothing.
+The project site at https://kcp.cecs.sh/ is the Cloudflare Worker `kcp-landing` that
+`wrangler.jsonc` describes. Its landing pages are the committed `site/` folder, rendered by
+`pnpm site:build` from `scripts/landing` and served as static assets (ADR-0066). The web
+version (Beta) at `/app/` and `/app/en/` is built by `pnpm site:app` into `site/app`, which
+is not committed, and is served as static assets beside them. The Worker script in `worker/`
+runs first only for `/api` and `/api/*`, where it forwards the public course reads, and for
+a missing file (ADR-0080). The workflow `.github/workflows/deploy-site.yml` deploys all three
+when a version is released, after the owner approves the deploy. Workers Builds is
+disconnected, so a merge to `main` alone deploys nothing.
 
 ### Rules
 
@@ -126,19 +130,38 @@ Once Workers Builds is retired, as described below, a merge to `main` alone depl
 
 ### How a deploy runs
 
-The deploy workflow has two jobs. The `build` job runs only from `main`. It checks out the
-released commit and fails unless `main` contains that commit, records the commit, installs
-the dependencies from the lockfile, checks that `site/` is current, and runs
-`wrangler deploy --dry-run` without any credential. The `deploy` job runs in the GitHub
-Environment `cloudflare-production`. It checks out `wrangler.jsonc`, `site/`,
-`package.json`, and `pnpm-lock.yaml` from the recorded commit, installs the dependencies
-again from the lockfile with lifecycle scripts disabled and no cache, so every package
-Wrangler loads matches its locked integrity hash, and runs `wrangler deploy`. It takes
-nothing the build job wrote, so no package from the build job runs in it or changes what it
-publishes, and the token is set on the single deploy step only. The release workflow passes
-the token to the called workflow by name, since a called workflow reads an environment
-secret only when its caller passes it. Deploys never overlap, and a running deploy is never
-cancelled.
+The deploy workflow has two jobs. The `build` job runs only from `main`, without any
+credential. It checks out the released commit and fails unless `main` contains that commit,
+records the commit, installs the dependencies from the lockfile, and checks that `site/` is
+current. When the commit carries the Worker deploy, which `scripts/deploy/check-artifact.mjs`
+marks, it then builds the web app with `pnpm site:app`, runs the deploy tests (the route table
+and its reference literals, the egress allowlist, the header sets, and the write name scan), runs
+`wrangler deploy --dry-run --outdir`, which bundles the Worker into `index.js` and writes a
+`README.md` beside it, stages the app and that bundle in one folder, checks the folder with
+`scripts/deploy/check-artifact.mjs`, and uploads it as the artifact `site-deploy`. A commit
+without the Worker gets the dry run alone and uploads nothing.
+
+The `deploy` job runs in the GitHub Environment `cloudflare-production`. It checks out
+`wrangler.jsonc`, `site/`, `package.json`, `pnpm-lock.yaml`, and the artifact check with the
+two modules it reads from the recorded commit, so the configuration and the landing pages are
+the reviewed bytes and never a file the build job wrote. When the commit carries the Worker, it
+downloads `site-deploy` and, before it installs anything, runs
+the artifact check from the commit with Node alone: the folder must hold the two app pages,
+one script and one stylesheet under `app/assets`, and the bundle and its note, nothing else,
+and no file may hold the debug canary or a registration write name. It then places the app
+at `site/app`, installs the dependencies again from the lockfile with lifecycle scripts
+disabled and no cache, so every package Wrangler loads matches its locked integrity hash,
+and runs `wrangler deploy --no-bundle` with the bundle named on the command line, so nothing
+is bundled or built while the token is in scope. A commit without the Worker runs
+`wrangler deploy` on its static site, as before. The packages of the build job, pinned by
+their lockfile hashes, still build the app and the bundle; what the split guarantees is that
+none of them runs while the token is in scope, none can change the configuration or the
+landing pages, and the deploy job checks the shape and the text of what it publishes with
+code from the commit. The token is set on the single deploy step only. The release workflow
+passes the token to the called workflow by name, since a called workflow reads an
+environment secret only when its caller passes it. Deploys never overlap, and a running
+deploy is never cancelled. The `web` job in `ci.yml` runs the same dry run and the same
+check, so a pull request fails on what the deploy would refuse.
 
 The environment `cloudflare-production` has these settings:
 
@@ -171,16 +194,87 @@ Deploy site, and run the workflow from `main` with the tag, such as `v1.7.2`. Th
 accepts only a tag of the form `v` followed by three numbers separated by dots whose commit
 `main` contains, and it stops when it is run from any other branch or tag. The owner
 approves the deploy in the environment review before it runs. A tag released before the
-deploy workflow existed deploys its committed `site/` the same way. For an immediate revert,
-the Worker's Deployments page in the Cloudflare dashboard can also restore an earlier
-version; the next deploy from the workflow replaces it.
+Worker, such as `v1.7.3`, has no `scripts/deploy/check-artifact.mjs`, so it deploys its
+committed `site/` as static assets alone, as its release did. That tag's `wrangler.jsonc` does
+not set `keep_vars`, so the workflow deploys it with `--keep-vars`, which keeps the dashboard
+variable `UPSTREAM_MODE`; without it the rollback would drop the kill switch, and the next
+release would bring the forwarder up as on. For an immediate revert, the Worker's Deployments
+page in the Cloudflare dashboard can also restore an earlier version; the next deploy from
+the workflow replaces it.
 
-### Retiring Workers Builds
+### Workers Builds
 
-Cloudflare Workers Builds deployed the site from `main` before this workflow. It stays
-connected only until the first dispatched deploy of a released tag succeeds. Then open the
-`kcp-landing` Worker in the dashboard, Settings, Build, and disconnect the Git repository,
-so that no push starts a build and only the release deploy publishes the site.
+Cloudflare Workers Builds deployed the site from `main` before this workflow. It is
+disconnected in the `kcp-landing` Worker's dashboard settings, under Build, so no push
+starts a build and only the release deploy publishes the site. Keep it disconnected: a
+build from `main` would deploy unreleased code.
+
+### The salt of the client key
+
+The Worker counts each client under a salted hash of its address, and the salt is the
+Worker secret `CLIENT_KEY_SALT`. It is never in a committed file. Set it once, before the
+first deploy that carries the Worker, from a terminal signed in to the account:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))" | pnpm exec wrangler secret put CLIENT_KEY_SALT --name kcp-landing
+```
+
+A deploy never removes a secret. Without it the Worker cannot build a client key, so every
+`/api` request answers unavailable while the landing pages and the app still load. Setting
+a new salt only starts the short rate limit counters again.
+
+### Rate limit namespaces
+
+The four rate limit bindings in `wrangler.jsonc` use these namespaces of the account, at
+the same limits as `worker/wrangler.test.jsonc`. The test and the end to end configurations
+use other ids, which never reach the account.
+
+| Binding             | Namespace id | Limit                      |
+| ------------------- | ------------ | -------------------------- |
+| `UPSTREAM_CLIENT`   | `8001`       | 40 misses per 60 seconds   |
+| `UPSTREAM_BUDGET`   | `8002`       | 120 misses per 60 seconds  |
+| `UPSTREAM_KEY`      | `8003`       | 2 misses per 10 seconds    |
+| `UPSTREAM_FAILURES` | `8004`       | 10 failures per 60 seconds |
+
+### The kill switch
+
+The dashboard variable `UPSTREAM_MODE` of the `kcp-landing` Worker stops upstream traffic
+at once, without a release. It is never set in `wrangler.jsonc`, and every deploy from the
+workflow keeps the dashboard value: a deploy with the Worker through `keep_vars` in
+`wrangler.jsonc`, and a rollback to a tag from before the Worker through `--keep-vars`.
+
+| Value           | What `/api` does                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Absent, or `on` | Serves copies and forwards a miss to KMITL within the limits.                                                                |
+| `cache-only`    | Serves copies and answers busy on a miss, so nothing reaches KMITL.                                                          |
+| `off`           | Answers unavailable, with a retry after 60 seconds, to every request that passes the method, path, client, and query checks. |
+| Any other value | Acts as `off`, so a typo stops upstream traffic rather than letting it through.                                              |
+
+To set it, open the `kcp-landing` Worker in the dashboard, Settings, Variables and Secrets,
+add a variable of type text named `UPSTREAM_MODE` with the value `off` or `cache-only`, and
+deploy the change there; it applies from that version on. To turn the forwarder back
+on, set the value to `on` or delete the variable, and deploy the change. Never use the
+dashboard to change anything else in the Worker; the next release deploy would replace it.
+
+### Operating rules
+
+These keep docs/PRIVACY.md true. A change to any of them needs a change to the policy first.
+
+- Never run `wrangler tail` against the production Worker, since it streams every request.
+- Workers logs and invocation logs stay off. The landing test pins observability, log push,
+  and source map upload off in `wrangler.jsonc`.
+- Bot Fight Mode, challenges, and Turnstile stay off for kcp.cecs.sh, because each sets a
+  cookie.
+- No WAF rate limiting rule, because it would record the address and search of students
+  using the web version. The one WAF custom rule refuses `/api/` requests that do not come
+  from the app, and is created only after a release carrying the policy that names its
+  security log is deployed.
+- The zone's URL normalization setting is recorded here, since the Worker's path matching
+  runs after it: incoming URLs are normalized, as by default, with the default Cloudflare
+  type, which applies the RFC 3986 rules, turns backslashes into slashes, and merges repeated
+  slashes. It may turn some paths with encoded unreserved characters, dot segments,
+  backslashes, or repeated slashes into one of the six `/api` paths, which is harmless
+  because it never yields a path outside them.
 
 ### Domain
 
