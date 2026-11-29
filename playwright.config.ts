@@ -47,17 +47,18 @@ export default defineConfig<TestOptions>({
   // The extension specs never reach this server; it starts for every run because the
   // runner cannot tell which projects a run selects. It waits on a landing file, so a run
   // without the web app built still starts, and the web fixtures name the missing build.
+  // The script forwards the error output of wrangler dev, so a server that cannot start
+  // names its cause, and drops only the failed handshake it logs each time a browser
+  // refuses the local certificate.
   webServer: {
     command:
-      'pnpm exec wrangler dev -c worker/wrangler.e2e.jsonc --ip 127.0.0.1 --port 8798 --local-protocol https --show-interactive-dev-session=false',
+      'node scripts/web/serve-e2e.mjs -c worker/wrangler.e2e.jsonc --ip 127.0.0.1 --port 8798 --local-protocol https --show-interactive-dev-session=false',
     url: `${WEB_ORIGIN}/robots.txt`,
     ignoreHTTPSErrors: true,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: { WRANGLER_SEND_METRICS: 'false' },
-    // A browser that refuses the local certificate before it is told to ignore it logs a
-    // failed handshake for every spec, which says nothing about the spec.
-    stderr: 'ignore',
+    stderr: 'pipe',
   },
   projects: [
     { name: 'smoke', testMatch: /manifest\.smoke\.spec\.ts$/ },
