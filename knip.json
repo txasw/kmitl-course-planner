@@ -5,7 +5,6 @@
     "src/entrypoints/regis.content/index.tsx",
     "src/web/main.tsx",
     "vite.web.config.ts",
-    "worker/index.ts",
     "scripts/**/*.{mjs,ts}",
     "tests/**/*.{ts,mjs}"
   ],
