@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   BANNED,
   BANNED_THAI,
@@ -1143,37 +1144,123 @@ describe('site files', () => {
   });
 });
 
-interface WranglerConfig {
-  name?: string;
-  main?: string;
-  compatibility_date?: string;
-  assets?: Record<string, string>;
-  routes?: { pattern?: string; custom_domain?: boolean }[];
-  workers_dev?: boolean;
+const rateLimitSchema = z
+  .object({
+    name: z.string(),
+    namespace_id: z.string(),
+    simple: z.object({ limit: z.number(), period: z.number() }).strict(),
+  })
+  .strict();
+
+// The keys read below; any other key a configuration holds passes through for the
+// checks that look for keys it must not have.
+const wranglerSchema = z.looseObject({
+  name: z.string(),
+  main: z.string().optional(),
+  compatibility_date: z.string(),
+  compatibility_flags: z.array(z.string()).optional(),
+  assets: z.record(z.string(), z.unknown()).optional(),
+  routes: z
+    .array(z.object({ pattern: z.string(), custom_domain: z.boolean() }))
+    .optional(),
+  ratelimits: z.array(rateLimitSchema).optional(),
+});
+
+function wranglerText(file: string): string {
+  return readFileSync(join(ROOT, file), 'utf8');
+}
+
+function wranglerConfig(file: string): z.infer<typeof wranglerSchema> {
+  const parsed = ts.parseConfigFileTextToJson(file, wranglerText(file));
+  if (parsed.error !== undefined) throw new Error(`${file} does not parse`);
+  const config: unknown = parsed.config;
+  return wranglerSchema.parse(config);
 }
 
 describe('Cloudflare hosting', () => {
-  it('deploys site/ as static assets on the kcp.cecs.sh custom domain', () => {
-    const file = join(ROOT, 'wrangler.jsonc');
-    const parsed = ts.parseConfigFileTextToJson(
-      file,
-      readFileSync(file, 'utf8'),
-    );
-    expect(parsed.error).toBeUndefined();
-    // The parser returns the JSON as any; the fields read here are checked below.
-    const config = parsed.config as WranglerConfig;
+  const config = wranglerConfig('wrangler.jsonc');
+
+  it('serves site/ as static assets on the kcp.cecs.sh custom domain', () => {
     expect(config.name).toBe('kcp-landing');
-    expect(config.main).toBeUndefined();
     expect(config.compatibility_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(config.assets).toEqual({
       directory: './site',
+      binding: 'ASSETS',
       html_handling: 'auto-trailing-slash',
       not_found_handling: '404-page',
+      run_worker_first: ['/api', '/api/*'],
     });
     expect(config.routes).toEqual([
       { pattern: 'kcp.cecs.sh', custom_domain: true },
     ]);
     expect(config.workers_dev).toBe(false);
+    expect(config.preview_urls).toBe(false);
+    expect(config.send_metrics).toBe(false);
+  });
+
+  it('runs the Worker first only for /api, with the request signal flag', () => {
+    expect(config.main).toBe('./worker/index.ts');
+    // Without the flag an abandoned search could be remembered and counted as an
+    // upstream failure (ADR-0080). The runtime tests run on the same date and flags,
+    // so what they prove holds for the deployed Worker.
+    expect(config.compatibility_flags).toEqual(['enable_request_signal']);
+    const test = wranglerConfig('worker/wrangler.test.jsonc');
+    expect(config.compatibility_date).toBe(test.compatibility_date);
+    expect(config.compatibility_flags).toEqual(test.compatibility_flags);
+  });
+
+  it('keeps no log of a request and no source map', () => {
+    expect(config.observability).toEqual({
+      enabled: false,
+      logs: { invocation_logs: false },
+    });
+    expect(config.logpush).toBe(false);
+    expect(config.upload_source_maps).toBe(false);
+    expect(config).not.toHaveProperty('tail_consumers');
+  });
+
+  it('sets no variable, so the dashboard kill switch survives every deploy', () => {
+    expect(config.keep_vars).toBe(true);
+    expect(config).not.toHaveProperty('vars');
+    expect(wranglerText('wrangler.jsonc')).not.toContain('UPSTREAM_MODE');
+  });
+
+  it('declares the four rate limits of the test runtime in namespaces of its own', () => {
+    const limits = (ratelimits: z.infer<typeof rateLimitSchema>[] = []) =>
+      ratelimits.map(({ name, simple }) => ({ name, simple }));
+    const ids = (ratelimits: z.infer<typeof rateLimitSchema>[] = []) =>
+      ratelimits.map(({ namespace_id }) => namespace_id);
+    expect(config.ratelimits).toEqual([
+      {
+        name: 'UPSTREAM_CLIENT',
+        namespace_id: '8001',
+        simple: { limit: 40, period: 60 },
+      },
+      {
+        name: 'UPSTREAM_BUDGET',
+        namespace_id: '8002',
+        simple: { limit: 120, period: 60 },
+      },
+      {
+        name: 'UPSTREAM_KEY',
+        namespace_id: '8003',
+        simple: { limit: 2, period: 10 },
+      },
+      {
+        name: 'UPSTREAM_FAILURES',
+        namespace_id: '8004',
+        simple: { limit: 10, period: 60 },
+      },
+    ]);
+    const test = wranglerConfig('worker/wrangler.test.jsonc');
+    expect(limits(config.ratelimits)).toEqual(limits(test.ratelimits));
+    const local = [
+      ...ids(test.ratelimits),
+      ...ids(wranglerConfig('worker/wrangler.e2e.jsonc').ratelimits),
+    ];
+    for (const id of ids(config.ratelimits)) {
+      expect(local, id).not.toContain(id);
+    }
   });
 
   it('sends the security headers on every path', () => {

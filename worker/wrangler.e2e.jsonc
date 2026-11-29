@@ -1,7 +1,7 @@
 // The local site the web end to end specs run against with wrangler dev, never
 // deployed (ADR-0080). It serves the built site, the web app included, with the real
 // site/_headers and _redirects, and runs the Worker first for /api as the deployed
-// configuration will. The kill switch is off here, so the Worker answers every /api
+// configuration does. The kill switch is off here, so the Worker answers every /api
 // request that passes the contract checks with unavailable and never reaches KMITL; the
 // browser specs answer /api in the page before a request leaves it, and the headers
 // smoke sends only requests the Worker refuses. The rate limit bindings and the salt are

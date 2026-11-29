@@ -1,22 +1,68 @@
-// The landing site at https://kcp.cecs.sh/ (ADR-0066), served by Cloudflare Workers
-// static assets with no Worker script. The deploy-site workflow deploys it with
-// `wrangler deploy` when a version is released, using the Wrangler version pinned in the
-// lockfile and reading this file from the released commit; CONTRIBUTING.md describes it.
+// The site at https://kcp.cecs.sh/ (ADR-0066, ADR-0080): the landing pages and the web
+// app as static assets, and a Worker script that Cloudflare runs first only for /api and
+// /api/*, where it forwards the public course reads, and for a missing file. The
+// deploy-site workflow deploys it with `wrangler deploy` when a version is released,
+// using the Wrangler version pinned in the lockfile, reading this file and the landing
+// pages from the released commit, and uploading the Worker bundle and the app that its
+// build job made and its deploy job checked; CONTRIBUTING.md describes it.
 {
   "name": "kcp-landing",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // The signal of an incoming request aborts when its client disconnects, so a search
+  // cancelled by a client that went away is neither remembered nor counted as an
+  // upstream failure. It is on by default only from a later compatibility date.
+  "compatibility_flags": ["enable_request_signal"],
   "assets": {
     "directory": "./site",
+    // The Worker reaches the assets through this binding only for a missing file.
+    "binding": "ASSETS",
     // /en redirects to /en/, which serves en/index.html, and /index.html to /.
     "html_handling": "auto-trailing-slash",
     // An unknown path answers 404 with the nearest 404.html: en/404.html, led in English,
     // under /en/, and the root one, led in Thai, everywhere else. Both carry both languages.
     "not_found_handling": "404-page",
+    // Every other path is a static asset served without the Worker.
+    "run_worker_first": ["/api", "/api/*"],
   },
   "routes": [{ "pattern": "kcp.cecs.sh", "custom_domain": true }],
   // The custom domain is the only public address, so the pages are never indexed twice.
   "workers_dev": false,
   "preview_urls": false,
+  // No Workers logs, invocation logs, log push, tail consumer, or source maps: the
+  // project keeps no record of a request (docs/PRIVACY.md).
+  "observability": { "enabled": false, "logs": { "invocation_logs": false } },
+  "logpush": false,
+  "upload_source_maps": false,
+  // The owner's kill switch is a dashboard variable that this file never sets, so it
+  // declares no variables, and keep_vars leaves the dashboard value in place across
+  // deploys (CONTRIBUTING.md). The client key salt is a secret, which a deploy never
+  // removes.
+  "keep_vars": true,
+  // The limits of the four counters the forwarder reads on a cache miss, the same as in
+  // worker/wrangler.test.jsonc, in namespaces of this account's own.
+  "ratelimits": [
+    {
+      "name": "UPSTREAM_CLIENT",
+      "namespace_id": "8001",
+      "simple": { "limit": 40, "period": 60 },
+    },
+    {
+      "name": "UPSTREAM_BUDGET",
+      "namespace_id": "8002",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "UPSTREAM_KEY",
+      "namespace_id": "8003",
+      "simple": { "limit": 2, "period": 10 },
+    },
+    {
+      "name": "UPSTREAM_FAILURES",
+      "namespace_id": "8004",
+      "simple": { "limit": 10, "period": 60 },
+    },
+  ],
   // The project sends no usage data anywhere, and its deploy tool does not either.
   "send_metrics": false,
 }
