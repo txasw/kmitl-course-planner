@@ -48,6 +48,18 @@ function gate(): { opened: Promise<void>; open: () => void } {
   return { opened, open };
 }
 
+/**
+ * Wait until the condition holds. The client key is a digest the runtime computes off
+ * the main thread, so requests started together can reach the upstream in any order;
+ * a test that needs an order starts the next request only once the condition shows the
+ * earlier ones got there.
+ */
+async function until(condition: () => boolean): Promise<void> {
+  while (!condition()) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 describe('the kill switch', () => {
   it.each<unknown>(['off', 'yes', '', 'ON', false, 0])(
     'answers every call unavailable when it reads %j',
@@ -180,6 +192,7 @@ describe('a miss over the per search limit', () => {
       harness.handler(apiRequest(FACULTY)),
       harness.handler(apiRequest(FACULTY)),
     );
+    await until(() => recording.sent.length === 2);
     const follower = await harness.handler(apiRequest(FACULTY));
     expect(follower.status).toBe(200);
     expect(await follower.text()).toBe(faculty);
@@ -195,6 +208,7 @@ describe('a miss over the per search limit', () => {
     });
     const path = searchPath(0);
     const pending = [handler(apiRequest(path)), handler(apiRequest(path))];
+    await until(() => sent.length === 2);
     const follower = await handler(apiRequest(path));
     expect(follower.status).toBe(429);
     expect(follower.headers.get('Retry-After')).toBe('10');
@@ -233,6 +247,7 @@ describe('a miss waiting on a fetch that fails', () => {
       harness.handler(apiRequest(path)),
       harness.handler(apiRequest(path)),
     );
+    await until(() => recording.sent.length === 2);
     const follower = await harness.handler(apiRequest(path));
     return { follower, waits: harness.waits, sent: recording.sent };
   }
@@ -375,8 +390,12 @@ describe('the breaker', () => {
     });
     const first = handler(apiRequest(FACULTY));
     const second = handler(apiRequest(FACULTY));
-    expect((await first).status).toBe(502);
+    // Either request can reach the upstream second and be held, so the one that fails
+    // first is whichever answers first.
+    await until(() => calls === 2);
+    expect((await Promise.race([first, second])).status).toBe(502);
     held.open();
+    expect((await first).status).toBe(502);
     expect((await second).status).toBe(502);
     expect(env.UPSTREAM_FAILURES.keys).toHaveLength(1);
   });
