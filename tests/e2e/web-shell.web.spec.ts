@@ -47,7 +47,11 @@ test('names itself KCP Beta on both pages and shows no version', async ({
   await expect(
     page.getByText(text('header.beta'), { exact: true }).first(),
   ).toBeAttached();
-  await expect(page.getByText(/v\d+\.\d+\.\d+/)).toHaveCount(0);
+  // Neither the visible tag nor the phrase a reader hears names a version.
+  await expect(page.getByText(/\d+\.\d+\.\d+/)).toHaveCount(0);
+  await expect(
+    page.getByText(text('header.version').replace('{version}', '').trim()),
+  ).toHaveCount(0);
 
   // Below 640 px the pill gives way to the Beta line under the menu.
   await page.setViewportSize({ width: 390, height: HEIGHT });
