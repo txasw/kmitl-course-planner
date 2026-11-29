@@ -2,9 +2,11 @@
 // length over the cap is refused before any byte is read. A plain body whose declared
 // length is within the cap is read natively in one call, because a JavaScript loop over
 // a body of megabytes reads hundreds of small chunks and alone costs most of the Workers
-// Free CPU limit; its size is checked again after the read, since a declared length is
-// not proof of the size. Any other body is counted chunk by chunk and cancelled as soon
-// as it passes the cap, so an oversized or endless body never fills the isolate's memory.
+// Free CPU limit. That read passes through the runtime's fixed length stream, which
+// errors as soon as more bytes arrive than were declared, so the declared length bounds
+// the memory the read can take however the upstream frames the body. Any other body is
+// counted chunk by chunk and cancelled as soon as it passes the cap, so an oversized or
+// endless body never fills the isolate's memory.
 // The teach table body is then checked by its bytes alone, never decoded, because the
 // Workers Free CPU limit cannot parse a payload of megabytes; the browser validates it in
 // full. A reference body is small and is parsed and checked with the shared schema the
@@ -64,6 +66,18 @@ async function readCounted(
   return bytes;
 }
 
+/**
+ * Read exactly the declared number of bytes natively. A body longer or shorter than
+ * declared errors the read, as a broken stream does, so it is never kept.
+ */
+async function readDeclared(
+  body: ReadableStream<Uint8Array>,
+  declared: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const bounded = body.pipeThrough(new FixedLengthStream(declared));
+  return new Uint8Array(await new Response(bounded).arrayBuffer());
+}
+
 /** The body bytes, or null when the body is over the cap. */
 export async function readCapped(
   response: Response,
@@ -80,7 +94,9 @@ export async function readCapped(
   if (declared === null || !isUnencoded(response)) {
     return readCounted(response.body, capBytes);
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  // The stream already holds the read to the declared length; the size is checked once
+  // more so the cap holds on its own.
+  const bytes = await readDeclared(response.body, declared);
   return bytes.byteLength > capBytes ? null : bytes;
 }
 
