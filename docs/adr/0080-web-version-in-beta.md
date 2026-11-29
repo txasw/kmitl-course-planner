@@ -120,16 +120,19 @@ receive the address. The Worker never retries, and it drops every upstream respo
 ### What is cached and checked
 
 The teach table body is never decoded in the Worker, because Workers Free allows 10 ms of CPU per
-request and the largest capture is 1.7 MB. A declared length over 8 MiB is refused before reading,
-and otherwise the body is read as a stream whose length is counted and which is cancelled once it
-passes 8 MiB. It is cached only when, after an optional byte order mark and whitespace, its first
-byte is `[` and its last byte that is not whitespace is `]`. The content type is not checked,
-because no upstream content type has been observed; the dark launch records it here. The
-reference bodies, 207 KB at most, are parsed and checked with the shared list schemas under a
-1 MiB cap before they are kept for a day. The CPU of that parse is measured before launch; if the
-curriculum route exceeds 5 ms at the 99th percentile it moves to the byte check with a one hour
-copy, recorded here. The browser then validates every response in full with the same schemas as
-the extension, as rule 5 requires; the Worker's check decides only what may be cached.
+request and the largest capture is 1.7 MB. A declared length over 8 MiB is refused before reading.
+A body whose declared length is within the cap and which carries no content encoding is read
+natively and its size checked again after the read; any other body is read as a stream whose length
+is counted and which is cancelled once it passes 8 MiB, as recorded under Before launch. It is
+cached only when, after an optional byte order mark and whitespace, its first byte is `[` and its
+last byte that is not whitespace is `]`. The content type is not checked, because no upstream
+content type has been observed; the dark launch records it here. The reference bodies, 207 KB at
+most, are parsed and checked with the shared list schemas under a 1 MiB cap before they are kept
+for a day. The CPU of that parse was measured before launch, as recorded under Before launch, and
+is read again in the dark launch; if the curriculum route exceeds 5 ms at the 99th percentile it
+moves to the byte check with a one hour copy, recorded here. The browser then validates every
+response in full with the same schemas as the extension, as rule 5 requires; the Worker's check
+decides only what may be cached.
 
 Copies live in the Cloudflare cache of the data centre that served the request, under keys built
 from the checked parameters, never from the request address. The original upstream bytes are
@@ -439,6 +442,29 @@ dark launch, one release with the forwarder and the app deployed while the landi
 reads Coming soon, in which the owner runs one search per tab and one plan check by address,
 records the content type the upstream returns, and on an iPhone places one section by touch and
 copies the poster image into another app.
+
+The first check was done on 2026-11-29 on a throwaway Worker on Workers Free, deleted afterwards,
+with its CPU time read through `wrangler tail`. The rate limit binding works on Workers Free, and
+its counting is approximate: with a limit of 5 per 60 seconds, the seventh call was the first one
+refused. A rate limit call alone and an empty handler each took 0 ms of CPU. Reading the committed
+curriculum capture, about 207 KB, and checking it with its schema took 2 to 3 ms at the median and
+7 ms at most. Reading the committed 1.7 MB teach table capture and running the byte check took
+7 ms at the median and 10 ms at most, too close to the 10 ms limit. The cost was the JavaScript
+loop that read the body: on that body, held in memory, it read 415 chunks of about 4 KB, which
+took about 7 ms and up to 13 ms. A native read of the whole body followed by the byte check took
+about 1 ms on the same bytes. A reader that fills a buffer in 1 MiB steps took 4 ms at the median
+and 12 ms at most, so it was not adopted.
+
+The body read changed as a result. A `Content-Length` counts as declared only when it is a string
+of ASCII digits; any other value, such as an empty one, a negative one, or a list, is treated as
+absent. A declared length over the cap is still refused before any byte is read. When the declared
+length is within the cap and the response has no `Content-Encoding`, or `identity`, the body is
+read natively in one call, and its size is checked against the cap again after the read, because
+a declared length is not proof of the size. In every other case the counting loop stays, since the
+runtime may decode a compressed body to far more bytes than were declared, and a native read could
+then fill the isolate before any check. The chunk sizes the upstream sends over the network are not
+known, so the dark launch reads the CPU of the teach table and curriculum routes again, and the
+curriculum route is held to the 5 ms rule at the 99th percentile there.
 
 ## Revisit triggers
 
