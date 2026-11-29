@@ -10,7 +10,7 @@
 // its unit test feeds it fixture graphs; the plugin only reads that description from the
 // bundler in generateBundle, where every module and every emitted file is known.
 
-import { WRITE_NAMES } from '../write-names.mjs';
+import { DEBUG_CANARY, shippedTextProblems } from '../shipped-text.mjs';
 
 /** Folders of the project whose modules may never enter the web graph. */
 const FORBIDDEN_FOLDERS = Object.freeze([
@@ -27,8 +27,6 @@ const FORBIDDEN_PACKAGE = /^(?:wxt|@wxt-dev\/[^/]+)$/;
 
 /** Specifiers that only the extension framework resolves. */
 const FORBIDDEN_SPECIFIER = /^(?:wxt(?:\/.*)?|#imports)$/;
-
-const CANARY = 'kcp-debug-canary';
 
 const NODE_MODULES = '/node_modules/';
 
@@ -92,7 +90,7 @@ export function checkWebGraph({ root, modules, chunks, files }) {
   for (const { id, code, dynamicImports } of modules) {
     const reason = forbiddenReason(id, root);
     if (reason !== null) problems.push(reason);
-    if (code?.includes(CANARY) === true) {
+    if (code?.includes(DEBUG_CANARY) === true) {
       problems.push(
         `${normalize(id)} holds the debug canary, so it is a debug module the web app never loads`,
       );
@@ -109,14 +107,7 @@ export function checkWebGraph({ root, modules, chunks, files }) {
     );
   }
   for (const { fileName, text } of files) {
-    if (text.includes(CANARY)) {
-      problems.push(`${fileName} holds the debug canary`);
-    }
-    for (const name of WRITE_NAMES) {
-      if (text.includes(name)) {
-        problems.push(`${fileName} names the registration write ${name}`);
-      }
-    }
+    problems.push(...shippedTextProblems(fileName, text));
   }
   return problems;
 }
