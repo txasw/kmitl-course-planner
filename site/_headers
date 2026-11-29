@@ -39,7 +39,10 @@
 # admits data URLs as images, because the poster export renders the plan through an SVG
 # data URL, and connects only to the site itself, so the app can never reach a KMITL
 # host directly. The pages are not indexed during Beta and are revalidated on every
-# visit; the app's files carry a hash of their content in their names.
+# visit; the app's files carry a hash of their content in their names. A rule cannot match
+# on status, so the 404 page answering a missing app file carries the year long rule too, as
+# it does for a missing landing asset. A page names only the files of the deploy that
+# served it, so only a request that meets an older deploy mid rollout can get that answer.
 /app/
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
