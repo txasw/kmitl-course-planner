@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import curriculum from '../tests/fixtures/curriculum.level1.capture.json?raw';
 import department from '../tests/fixtures/department.capture.json?raw';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
@@ -37,39 +37,158 @@ function chunkedBody(chunks: Uint8Array<ArrayBuffer>[]): {
   return { body, cancelled: () => wasCancelled };
 }
 
+/** A response over a chunked body, recording whether it was read natively. */
+function respond(
+  chunks: Uint8Array<ArrayBuffer>[],
+  headers: Record<string, string> = {},
+): {
+  response: Response;
+  cancelled: () => boolean;
+  readNatively: () => boolean;
+} {
+  const stream = chunkedBody(chunks);
+  const response = new Response(stream.body, { headers });
+  const native = vi.spyOn(response, 'arrayBuffer');
+  return {
+    response,
+    cancelled: stream.cancelled,
+    readNatively: () => native.mock.calls.length > 0,
+  };
+}
+
+function text(bytes: Uint8Array | null): string | null {
+  return bytes === null ? null : new TextDecoder().decode(bytes);
+}
+
 describe('readCapped', () => {
   it('reads a body under the cap whole', async () => {
-    const bytes = await readCapped(new Response('[1,2]'), 16);
-    expect(bytes === null ? null : new TextDecoder().decode(bytes)).toBe(
-      '[1,2]',
-    );
+    expect(text(await readCapped(new Response('[1,2]'), 16))).toBe('[1,2]');
   });
 
-  it('refuses a declared length over the cap before reading', async () => {
-    const stream = chunkedBody([encoder.encode('[]')]);
-    const response = new Response(stream.body, {
-      headers: { 'Content-Length': '17' },
+  it('refuses a declared length over the cap without reading', async () => {
+    const read = respond([encoder.encode('[]')], { 'Content-Length': '17' });
+    expect(await readCapped(read.response, 16)).toBeNull();
+    expect(read.cancelled()).toBe(true);
+    expect(read.readNatively()).toBe(false);
+  });
+
+  it('refuses a declared length of more digits than a number holds', async () => {
+    const read = respond([encoder.encode('[]')], {
+      'Content-Length': '9'.repeat(400),
     });
-    expect(await readCapped(response, 16)).toBeNull();
-    expect(stream.cancelled()).toBe(true);
+    expect(await readCapped(read.response, 16)).toBeNull();
+    expect(read.cancelled()).toBe(true);
   });
 
-  it('cancels a stream as soon as it passes the cap', async () => {
+  it('reads a plain body of declared length natively', async () => {
+    const read = respond([encoder.encode('[1,'), encoder.encode('2]')], {
+      'Content-Length': '5',
+    });
+    expect(text(await readCapped(read.response, 16))).toBe('[1,2]');
+    expect(read.readNatively()).toBe(true);
+  });
+
+  it.each(['identity', 'Identity'])(
+    'reads natively under the encoding %j',
+    async (encoding) => {
+      const read = respond([encoder.encode('[]')], {
+        'Content-Length': '2',
+        'Content-Encoding': encoding,
+      });
+      expect(text(await readCapped(read.response, 16))).toBe('[]');
+      expect(read.readNatively()).toBe(true);
+    },
+  );
+
+  it('refuses a native read that comes out over the cap', async () => {
+    const read = respond([new Uint8Array(12), new Uint8Array(12)], {
+      'Content-Length': '8',
+    });
+    expect(await readCapped(read.response, 16)).toBeNull();
+    expect(read.readNatively()).toBe(true);
+  });
+
+  it('keeps a native read longer than declared but within the cap', async () => {
+    const read = respond([new Uint8Array(6), new Uint8Array(6)], {
+      'Content-Length': '4',
+    });
+    expect((await readCapped(read.response, 16))?.length).toBe(12);
+  });
+
+  it('reads a plain body of exactly the cap natively', async () => {
+    const read = respond([new Uint8Array(8), new Uint8Array(8)], {
+      'Content-Length': '16',
+    });
+    expect((await readCapped(read.response, 16))?.length).toBe(16);
+    expect(read.readNatively()).toBe(true);
+  });
+
+  it.each(['gzip', 'br', 'deflate', 'gzip, identity', ''])(
+    'counts a body under the encoding %j and cancels it past the cap',
+    async (encoding) => {
+      const read = respond(
+        Array.from({ length: 6 }, () => new Uint8Array(4)),
+        { 'Content-Length': '8', 'Content-Encoding': encoding },
+      );
+      expect(await readCapped(read.response, 16)).toBeNull();
+      expect(read.cancelled()).toBe(true);
+      expect(read.readNatively()).toBe(false);
+    },
+  );
+
+  it('counts an encoded body within the cap whole', async () => {
+    const read = respond([encoder.encode('[1,'), encoder.encode('2]')], {
+      'Content-Length': '3',
+      'Content-Encoding': 'gzip',
+    });
+    expect(text(await readCapped(read.response, 16))).toBe('[1,2]');
+    expect(read.readNatively()).toBe(false);
+  });
+
+  it.each(['', '-1', '+5', '5, 5', '1e3', '0x10', '5.0', 'abc'])(
+    'counts a body whose declared length %j is not a plain count',
+    async (length) => {
+      const read = respond([encoder.encode('[1,'), encoder.encode('2]')], {
+        'Content-Length': length,
+      });
+      expect(text(await readCapped(read.response, 16))).toBe('[1,2]');
+      expect(read.readNatively()).toBe(false);
+    },
+  );
+
+  it('cancels a stream with no declared length as soon as it passes the cap', async () => {
     const mib = new Uint8Array(1024 * 1024).fill(0x20);
-    const stream = chunkedBody(Array.from({ length: 12 }, () => mib));
-    expect(
-      await readCapped(new Response(stream.body), 8 * 1024 * 1024),
-    ).toBeNull();
-    expect(stream.cancelled()).toBe(true);
+    const read = respond(Array.from({ length: 12 }, () => mib));
+    expect(await readCapped(read.response, 8 * 1024 * 1024)).toBeNull();
+    expect(read.cancelled()).toBe(true);
+    expect(read.readNatively()).toBe(false);
   });
 
-  it('reads a body of exactly the cap', async () => {
-    const stream = chunkedBody([new Uint8Array(8), new Uint8Array(8)]);
-    expect((await readCapped(new Response(stream.body), 16))?.length).toBe(16);
+  it('counts a body of exactly the cap with no declared length', async () => {
+    const read = respond([new Uint8Array(8), new Uint8Array(8)]);
+    expect((await readCapped(read.response, 16))?.length).toBe(16);
   });
 
   it('reads an empty body as no bytes', async () => {
     expect((await readCapped(new Response(null), 16))?.length).toBe(0);
+    const declared = new Response(null, { headers: { 'Content-Length': '0' } });
+    expect((await readCapped(declared, 16))?.length).toBe(0);
+    const empty = respond([], { 'Content-Length': '0' });
+    expect((await readCapped(empty.response, 16))?.length).toBe(0);
+  });
+
+  it('reads the 1.7 MB capture natively under the teach table cap', async () => {
+    const bytes = encoder.encode(teachTable);
+    const read = respond([bytes], { 'Content-Length': String(bytes.length) });
+    expect(
+      (
+        await readCapped(
+          read.response,
+          requireRoute('/api/teach-table').capBytes,
+        )
+      )?.length,
+    ).toBe(bytes.length);
+    expect(read.readNatively()).toBe(true);
   });
 });
 
