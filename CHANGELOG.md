@@ -1,5 +1,11 @@
 # kmitl-course-planner
 
+## 1.7.4
+
+### Patch Changes
+
+- 5af9637: The project site now serves the web version (Beta) and its course data forwarder by their own address, ahead of a link to them from the site.
+
 ## 1.7.3
 
 ### Patch Changes
