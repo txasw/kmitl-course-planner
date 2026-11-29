@@ -211,7 +211,7 @@ whose `Origin` is present and not `https://kcp.cecs.sh`. A WAF custom rule refus
 requests at the edge before they count as Worker requests. This is friction against pages that
 would turn their visitors into a load on the registrar. It is not authentication: any program
 outside a browser can send the header, and the service is open on purpose. `robots.txt` disallows
-`/api/`.
+`/api`, a prefix that covers `/api` and every path under it.
 
 ### The app
 

@@ -10,3 +10,5 @@
 /en /en/ 301
 /index.html / 301
 /en/index.html /en/ 301
+/app/index.html /app/ 301
+/app/en/index.html /app/en/ 301
