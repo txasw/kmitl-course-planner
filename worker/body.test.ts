@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import curriculum from '../tests/fixtures/curriculum.level1.capture.json?raw';
 import department from '../tests/fixtures/department.capture.json?raw';
 import faculty from '../tests/fixtures/faculty.capture.json?raw';
@@ -37,6 +37,30 @@ function chunkedBody(chunks: Uint8Array<ArrayBuffer>[]): {
   return { body, cancelled: () => wasCancelled };
 }
 
+/** The lengths the fixed length stand in was built with, one per native read. */
+let fixedLengths: number[] = [];
+
+/**
+ * A stand in for the runtime's fixed length stream, which Node does not have. Its
+ * refusal of a body of any other length is tested in workerd itself; here it records
+ * which bodies take the native read.
+ */
+class FixedLengthStandIn extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(expectedLength: number) {
+    super();
+    fixedLengths.push(expectedLength);
+  }
+}
+
+beforeEach(() => {
+  fixedLengths = [];
+  vi.stubGlobal('FixedLengthStream', FixedLengthStandIn);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 /** A response over a chunked body, recording whether it was read natively. */
 function respond(
   chunks: Uint8Array<ArrayBuffer>[],
@@ -47,12 +71,10 @@ function respond(
   readNatively: () => boolean;
 } {
   const stream = chunkedBody(chunks);
-  const response = new Response(stream.body, { headers });
-  const native = vi.spyOn(response, 'arrayBuffer');
   return {
-    response,
+    response: new Response(stream.body, { headers }),
     cancelled: stream.cancelled,
-    readNatively: () => native.mock.calls.length > 0,
+    readNatively: () => fixedLengths.length > 0,
   };
 }
 
@@ -100,19 +122,12 @@ describe('readCapped', () => {
     },
   );
 
-  it('refuses a native read that comes out over the cap', async () => {
-    const read = respond([new Uint8Array(12), new Uint8Array(12)], {
-      'Content-Length': '8',
-    });
-    expect(await readCapped(read.response, 16)).toBeNull();
-    expect(read.readNatively()).toBe(true);
-  });
-
-  it('keeps a native read longer than declared but within the cap', async () => {
+  it('reads a plain body through a fixed length of its declared length', async () => {
     const read = respond([new Uint8Array(6), new Uint8Array(6)], {
-      'Content-Length': '4',
+      'Content-Length': '12',
     });
     expect((await readCapped(read.response, 16))?.length).toBe(12);
+    expect(fixedLengths).toEqual([12]);
   });
 
   it('reads a plain body of exactly the cap natively', async () => {
