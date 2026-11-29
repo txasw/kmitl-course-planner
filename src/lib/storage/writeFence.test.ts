@@ -3,7 +3,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { makePlan } from '../../../tests/support/domain-builders';
 import { createMemoryStorage } from '../../../tests/support/memoryStorage';
 import { settle } from '../../../tests/support/rawIndexedDb';
-import { DATABASE_NAME, openIndexedDbStorage } from './indexedDbAdapter';
+import {
+  DATABASE_NAME,
+  DATABASE_VERSION,
+  openIndexedDbStorage,
+} from './indexedDbAdapter';
 import { PREFS_KEY, ROOT_KEY, WEB_BUILD_KEY } from './keys';
 import { createPlanRepository, emptyRoot, type StorageAdapter } from './repo';
 import { StaleTabRefusal } from './storageFailure';
@@ -173,7 +177,9 @@ describe('createWriteFence plan root writes', () => {
 
 describe('createWriteFence over a database a newer build upgraded', () => {
   it('turns stale at boot when the database is already upgraded', async () => {
-    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    const newer = await settle(() =>
+      factory.open(DATABASE_NAME, DATABASE_VERSION + 1),
+    );
     newer.close();
     const upgraded = (await openIndexedDbStorage(() => factory)).adapter;
     const onStale = vi.fn();
@@ -194,7 +200,9 @@ describe('createWriteFence over a database a newer build upgraded', () => {
       onStale,
     });
     expect(await fence.stamp()).toBe('current');
-    const newer = await settle(() => factory.open(DATABASE_NAME, 2));
+    const newer = await settle(() =>
+      factory.open(DATABASE_NAME, DATABASE_VERSION + 1),
+    );
     await expect(fence.adapter.get(PREFS_KEY)).rejects.toBeInstanceOf(
       StaleTabRefusal,
     );

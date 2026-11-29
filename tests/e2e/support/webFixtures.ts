@@ -21,6 +21,7 @@ import {
 import { REFERENCE_NAMES } from '../../../src/lib/api/upstream';
 import {
   DATABASE_NAME,
+  DATABASE_VERSION,
   STORE_NAME,
 } from '../../../src/lib/storage/indexedDbAdapter';
 import { ONBOARDING_KEY, WEB_NOTICE_KEY } from '../../../src/lib/storage/keys';
@@ -170,9 +171,9 @@ export async function writeStorage(
     Object.entries(entries).map(([key, value]) => [key, JSON.stringify(value)]),
   );
   await page.evaluate(
-    async ({ name, store, values }) => {
+    async ({ name, version, store, values }) => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const open = indexedDB.open(name, 1);
+        const open = indexedDB.open(name, version);
         open.onupgradeneeded = () => {
           if (!open.result.objectStoreNames.contains(store)) {
             open.result.createObjectStore(store);
@@ -199,7 +200,12 @@ export async function writeStorage(
       });
       db.close();
     },
-    { name: DATABASE_NAME, store: STORE_NAME, values: stored },
+    {
+      name: DATABASE_NAME,
+      version: DATABASE_VERSION,
+      store: STORE_NAME,
+      values: stored,
+    },
   );
 }
 
