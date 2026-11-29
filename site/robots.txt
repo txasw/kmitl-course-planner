@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /api
 
 Sitemap: https://kcp.cecs.sh/sitemap.xml

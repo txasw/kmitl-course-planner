@@ -712,13 +712,20 @@ describe('site files', () => {
   });
 
   it('serves the sitemap and the robots rules', () => {
-    expect(readFileSync(join(SITE, 'robots.txt'), 'utf8')).toContain(
-      `Sitemap: ${ORIGIN}/sitemap.xml`,
+    const robots = readFileSync(join(SITE, 'robots.txt'), 'utf8').split(
+      /\r?\n/,
     );
+    expect(robots).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
+    // The forwarder is never crawled. The app stays crawlable, so a crawler reads its
+    // noindex header, and the sitemap leaves it out during Beta.
+    expect(robots.filter((line) => line.startsWith('Disallow:'))).toEqual([
+      'Disallow: /api',
+    ]);
     const sitemap = readFileSync(join(SITE, 'sitemap.xml'), 'utf8');
     for (const loc of [`${ORIGIN}/`, `${ORIGIN}/en/`]) {
       expect(sitemap).toContain(`<loc>${loc}</loc>`);
     }
+    expect(sitemap).not.toContain(`${ORIGIN}/app`);
     expect(sitemap.match(/hreflang="x-default"/g)).toHaveLength(2);
   });
 
@@ -1346,6 +1353,8 @@ describe('Cloudflare hosting', () => {
       '/en /en/ 301',
       '/index.html / 301',
       '/en/index.html /en/ 301',
+      '/app/index.html /app/ 301',
+      '/app/en/index.html /app/en/ 301',
     ]);
   });
 
