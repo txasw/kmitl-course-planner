@@ -2,7 +2,8 @@
 // on the site wrangler dev serves, under its real headers, rather than in the persistent
 // extension context of fixtures.ts. The page answers every /api request itself from the
 // captures, as the proxy would pass them on, and refuses one without the client header
-// as the proxy does. Any request to another origin is aborted and fails the spec, and so
+// as the proxy does. Any request to another origin, from the page or from a window it
+// opens, is aborted and fails the spec, as is any WebSocket to another origin, and so
 // does any content security policy violation the page reports, so a spec that passes
 // shows the app works inside its own policy and never reaches past its own site.
 
@@ -95,15 +96,25 @@ function originOf(baseURL: string | undefined): string {
 }
 
 export const test = base.extend<WebFixtures>({
-  page: async ({ page, baseURL }, use) => {
+  page: async ({ page, context, baseURL }, use) => {
     const origin = originOf(baseURL);
     const foreign: string[] = [];
     const violations: string[] = [];
-    await page.route(
-      (url) => /^(?:https?|wss?):$/.test(url.protocol) && url.origin !== origin,
+    // The context routes see every page of the spec, a popup included. HTTP routes never
+    // see a WebSocket, so the socket route answers one in place of its server and closes
+    // it; a socket to the site itself is let through.
+    await context.route(
+      (url) => /^https?:$/.test(url.protocol) && url.origin !== origin,
       async (route) => {
         foreign.push(route.request().url());
         await route.abort('blockedbyclient');
+      },
+    );
+    await context.routeWebSocket(
+      (url) => url.host !== new URL(origin).host,
+      async (socket) => {
+        foreign.push(socket.url());
+        await socket.close();
       },
     );
     await page.exposeFunction('kcpPolicyViolation', (line: string) => {
