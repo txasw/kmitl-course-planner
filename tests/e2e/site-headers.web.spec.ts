@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type APIResponse } from '@playwright/test';
 import { z } from 'zod';
@@ -87,12 +87,26 @@ function expectSent(
   expectNoCookieOrCors(sent);
 }
 
-const APP_ASSET = readdirSync(join(SITE, 'app', 'assets')).find((file) =>
-  file.endsWith('.js'),
-);
+/**
+ * The path of one script the web app build wrote, read when the spec runs rather than when
+ * the file loads, so a run without the build still loads every spec file.
+ */
+function builtAppScript(): string {
+  const assets = join(SITE, 'app', 'assets');
+  const script = existsSync(assets)
+    ? readdirSync(assets).find((file) => file.endsWith('.js'))
+    : undefined;
+  if (script === undefined) {
+    throw new Error(
+      'site/app/assets holds no script; build the web app with pnpm site:app first',
+    );
+  }
+  return `/app/assets/${script}`;
+}
 
 interface StaticCase {
-  path: string;
+  /** The path, or how to find it when it is known only once the site is built. */
+  path: string | (() => string);
   status: number;
   blocks: readonly string[];
   navigate?: boolean;
@@ -105,11 +119,7 @@ const STATIC_CASES: readonly StaticCase[] = [
   { path: '/missing-page', status: 404, blocks: ['/*'], navigate: true },
   { path: '/app/', status: 200, blocks: ['/*', '/app/'] },
   { path: '/app/en/', status: 200, blocks: ['/*', '/app/en/'] },
-  {
-    path: `/app/assets/${APP_ASSET ?? 'missing.js'}`,
-    status: 200,
-    blocks: ['/*', '/app/assets/*'],
-  },
+  { path: builtAppScript, status: 200, blocks: ['/*', '/app/assets/*'] },
 ];
 
 test.beforeEach(({ browserName }) => {
@@ -120,14 +130,18 @@ test.beforeEach(({ browserName }) => {
 });
 
 for (const { path, status, blocks, navigate } of STATIC_CASES) {
-  test(`serves ${path} with the site headers of its blocks`, async ({
+  const title = typeof path === 'string' ? path : 'a built app script';
+  test(`serves ${title} with the site headers of its blocks`, async ({
     request,
   }) => {
-    const response = await request.get(path, {
-      headers: navigate
-        ? { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' }
-        : {},
-    });
+    const response = await request.get(
+      typeof path === 'string' ? path : path(),
+      {
+        headers: navigate
+          ? { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' }
+          : {},
+      },
+    );
     expect(response.status()).toBe(status);
     expectSent(response, expectedHeaders(blocks));
   });
