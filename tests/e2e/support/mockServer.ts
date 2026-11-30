@@ -30,12 +30,14 @@ const TESTED_APP = '454d9e95';
 const TESTED_VENDOR = '7ab4925e';
 // The app builds a spec may ask for by name: one KCP was not tested with, the build of
 // 2026-11-25 09:53 GMT, whose route with its periods and its period check the replica
-// renders when served under its name, and two names KCP was never tested with whose app
-// script the host check reads (ADR-0079): one whose parts are the replica bundle's, which
-// the debug build records, and one with a label changed.
+// renders when served under its name, the build tested on regular registration
+// (ADR-0081), and two names KCP was never tested with whose app script the host check
+// reads (ADR-0079): one whose parts are the replica bundle's, which the debug build
+// records, and one with a label changed.
 const NAMED_APPS: Readonly<Record<string, string>> = {
   untested: '00000000',
   a1e43722: 'a1e43722',
+  regular: '007fff85',
   verified: 'c0ffee01',
   changed: 'c0ffee02',
 };

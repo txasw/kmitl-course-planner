@@ -44,8 +44,11 @@ test('prepares on the pre registration page from the helper, on a press only', a
     SUBJECTS,
   );
 
-  // The registration page, the first come page, offers no press.
-  await page.goto(`${REPLICA_URL}#/registration`);
+  // The registration page, the first come page, offers no press, on the build tested
+  // there too, where KCP reads the page.
+  await page.goto(
+    `${REPLICA_URL}?build=regular&page=registration&term=${term.semester}/${term.year}#/registration`,
+  );
   await page.waitForFunction(() => 'replica' in window);
   await expect(card(page)).toBeVisible();
   await expect(card(page).locator('[data-kit-bar]')).toHaveText(
