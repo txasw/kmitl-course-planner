@@ -152,7 +152,7 @@ test('keeps fill off on a script with no parts and says it could not be read', a
   expect(mock.scriptReads()).toEqual(['/js/app.00000000.js']);
 });
 
-test('names the pre registration page on regular registration and reads no script', async ({
+test('keeps a build verified for pre registration untested on regular registration, reading no script', async ({
   context,
   mock,
   serviceWorker,
@@ -161,17 +161,15 @@ test('names the pre registration page on regular registration and reads no scrip
   await planWithKit(page, serviceWorker, [SUBJECT]);
   mock.clearApiCalls();
   // The verified build would turn fill on at pre registration, but regular registration
-  // never runs the host check, so Add for me names the page rather than a check that
-  // never comes.
+  // never runs the host check and trusts only its own tested pair (ADR-0081), so Add for
+  // me says it cannot run rather than naming a check that never comes.
   await page.goto(`${REPLICA_URL}?build=verified#/registration`);
   await page.waitForFunction(() => 'replica' in window);
   const card = page.locator('#kcp-regis-card');
   await expect(card).toBeVisible();
   const add = card.getByRole('button', { name: 'เพิ่มให้', exact: true });
   await expect(add).toHaveAttribute('aria-disabled', 'true');
-  await expect(add).toHaveAccessibleDescription(
-    'เพิ่มให้ใช้ได้ในหน้าลงทะเบียนล่วงหน้า กรอกรหัสวิชาจากเช็กลิสต์',
-  );
+  await expect(add).toHaveAccessibleDescription('ยังใช้เพิ่มให้ไม่ได้');
   await expect(card.getByText('KCP กำลังตรวจรุ่นของหน้านี้')).toHaveCount(0);
   await expect(page.locator('[data-fill-press]')).toHaveCount(0);
   await page.waitForTimeout(1000);
@@ -189,16 +187,15 @@ test('keeps fill off after moving from pre registration to regular registration'
   await openBuild(page, serviceWorker, 'verified');
   await expect(addForMe(page)).toBeVisible();
   mock.clearApiCalls();
-  // The verified build stands for the document, so only the route keeps fill off here.
+  // The verified verdict stands for the document, but regular registration trusts only
+  // its own tested pair, so the build reads as untested there.
   await page.evaluate(() => {
     window.location.hash = '#/registration';
   });
   const card = page.locator('#kcp-regis-card');
   const add = card.getByRole('button', { name: 'เพิ่มให้', exact: true });
   await expect(add).toHaveAttribute('aria-disabled', 'true');
-  await expect(add).toHaveAccessibleDescription(
-    'เพิ่มให้ใช้ได้ในหน้าลงทะเบียนล่วงหน้า กรอกรหัสวิชาจากเช็กลิสต์',
-  );
+  await expect(add).toHaveAccessibleDescription('ยังใช้เพิ่มให้ไม่ได้');
   await expect(page.locator('[data-fill-press]')).toHaveCount(0);
   // The button is aria disabled, so the press is forced past the actionability wait.
   await add.click({ force: true });

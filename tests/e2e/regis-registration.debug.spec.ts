@@ -9,15 +9,14 @@ import type {
   RegistrationState,
 } from './host/registration/replica.js';
 
-// KCP on the regular registration page stays at L0: the helper card and the manual
-// checklist only. It reads nothing on the page, fills nothing, sends no host build check
-// request, and sends no request of any kind. The regular registration replica is written
-// by hand and modelled on the host build of 2026-11-23 only: the choose subjects step
-// with its add card, whose heading carries no (ล่วงหน้า) span, the summary with the add,
-// change, and withdraw area and the queue panel, and the closed page. Each page is served
-// under a build name the host check would verify on pre registration, so a check sent here
-// would show as a script read. Every host control counts its clicks. A second case loads
-// the route over the pre registration replica, whose add card does carry the span.
+// KCP on the regular registration page (ADR-0081). On the build pair tested for that page
+// it reads the page and, before the first registration, fills the add card on a student
+// press as it does on pre registration, through the behaviour replica rendered as the
+// regular page. On the registered summary of the hand written replica it adds nothing and
+// says why. On any other build, one the host check would verify on pre registration
+// included, it reads nothing and fills nothing. On every build it sends no request of its
+// own, not even the host check, and every host control counts its clicks, so the specs
+// prove nothing was pressed but what fill may press.
 
 declare global {
   interface Window {
@@ -29,7 +28,9 @@ declare global {
 const REGISTRATION_URL = `${REGIS_ORIGIN}/replica/registration`;
 const PRE_REGISTRATION_URL = `${REGIS_ORIGIN}/replica/pre_registration`;
 const SUBJECTS = ['90000001', '90000003'] as const;
-const OTHER_PAGE = 'เพิ่มให้ใช้ได้ในหน้าลงทะเบียนล่วงหน้า กรอกรหัสวิชาจากเช็กลิสต์';
+const UNAVAILABLE = 'ยังใช้เพิ่มให้ไม่ได้';
+const REGISTERED =
+  'ลงทะเบียนแล้ว KCP จึงไม่เพิ่มให้ในหน้านี้ เพราะการเพิ่มหรือเปลี่ยนวิชาที่นี่มีผลทันที กรอกรหัสวิชาจากเช็กลิสต์';
 const NOT_READ = 'KCP ไม่อ่านข้อมูลจากหน้านี้';
 const STATES: readonly RegistrationState[] = [
   'REGIS',
@@ -37,25 +38,34 @@ const STATES: readonly RegistrationState[] = [
   'closed',
 ];
 
-async function expectQuietHelper(page: Page, mock: MockServer): Promise<void> {
-  const card = page.locator('#kcp-regis-card');
-  await expect(card).toBeVisible();
-  await expect(card).toHaveAttribute('data-observer', 'waiting');
-  const add = card.getByRole('button', { name: 'เพิ่มให้', exact: true });
-  await expect(add).toHaveAttribute('aria-disabled', 'true');
-  await expect(add).toHaveAccessibleDescription(OTHER_PAGE);
-  await expect(card.locator('[data-helper-plan-term]')).toContainText(NOT_READ);
-  await expect(page.locator('[data-fill-press]')).toHaveCount(0);
-  // Long enough for any check, observer reading, or request to have started.
+function blockedAdd(page: Page) {
+  return page
+    .locator('#kcp-regis-card')
+    .getByRole('button', { name: 'เพิ่มให้', exact: true });
+}
+
+/** Wait long enough for any check, observer reading, or request to have started. */
+async function expectNothingSent(page: Page, mock: MockServer): Promise<void> {
   await page.waitForTimeout(1500);
-  await expect(card).toHaveAttribute('data-observer', 'waiting');
   await expect(page.locator('[data-fill-press]')).toHaveCount(0);
   expect(mock.scriptReads()).toEqual([]);
   expect(mock.apiCalls()).toEqual([]);
 }
 
+async function expectUntouched(page: Page): Promise<void> {
+  // A press of the blocked Add for me only shows its reason; nothing reaches the page.
+  await blockedAdd(page).click({ force: true });
+  await page.waitForTimeout(500);
+  expect(
+    await page.evaluate(() => ({
+      clicks: window.registrationReplica.counters.clicks,
+      interactions: window.registrationReplica.interactions(),
+    })),
+  ).toEqual({ clicks: {}, interactions: 0 });
+}
+
 for (const state of STATES) {
-  test(`stays at L0 on the regular registration page in state ${state}`, async ({
+  test(`reads and fills nothing on an untested build in state ${state}`, async ({
     context,
     mock,
     serviceWorker,
@@ -67,24 +77,91 @@ for (const state of STATES) {
       `${REGISTRATION_URL}?build=verified&state=${state}&term=${term.semester}/${term.year}#/registration`,
     );
     await page.waitForFunction(() => 'registrationReplica' in window);
-    await expectQuietHelper(page, mock);
-    // A press of the blocked Add for me only shows its reason; nothing reaches the page.
-    await page
-      .locator('#kcp-regis-card')
-      .getByRole('button', { name: 'เพิ่มให้', exact: true })
-      .click({ force: true });
-    await page.waitForTimeout(500);
-    expect(
-      await page.evaluate(() => ({
-        clicks: window.registrationReplica.counters.clicks,
-        interactions: window.registrationReplica.interactions(),
-      })),
-    ).toEqual({ clicks: {}, interactions: 0 });
+    const card = page.locator('#kcp-regis-card');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('data-observer', 'off');
+    await expect(blockedAdd(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(blockedAdd(page)).toHaveAccessibleDescription(UNAVAILABLE);
+    await expect(card.locator('[data-helper-plan-term]')).toContainText(
+      NOT_READ,
+    );
+    await expectNothingSent(page, mock);
+    await expectUntouched(page);
     expect(mock.apiCalls()).toEqual([]);
   });
 }
 
-test('stays at L0 on the registration route over the pre registration markup', async ({
+test('adds nothing on the registered summary of the tested build and says why', async ({
+  context,
+  mock,
+  serviceWorker,
+}) => {
+  const page = await openPlanner(context);
+  const { term } = await planWithKit(page, serviceWorker, SUBJECTS);
+  mock.clearApiCalls();
+  await page.goto(
+    `${REGISTRATION_URL}?build=regular&state=SUMMARY_REGIS&term=${term.semester}/${term.year}#/registration`,
+  );
+  await page.waitForFunction(() => 'registrationReplica' in window);
+  const card = page.locator('#kcp-regis-card');
+  await expect(card).toBeVisible();
+  await expect(blockedAdd(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(blockedAdd(page)).toHaveAccessibleDescription(REGISTERED);
+  await expect(card).toHaveAttribute('data-observer', 'waiting');
+  await expectNothingSent(page, mock);
+  await expectUntouched(page);
+});
+
+test('fills the add card of the tested build on a press and touches nothing else', async ({
+  context,
+  mock,
+  serviceWorker,
+}) => {
+  const page = await openPlanner(context);
+  const [subject] = SUBJECTS;
+  const { term, sections } = await planWithKit(page, serviceWorker, [subject]);
+  const section = sections[subject] ?? '';
+  mock.clearApiCalls();
+  await page.goto(
+    `${PRE_REGISTRATION_URL}?build=regular&page=registration&term=${term.semester}/${term.year}#/registration`,
+  );
+  await page.waitForFunction(() => 'replica' in window);
+  await page.evaluate(
+    ({ id, code }) => {
+      window.replica.configure({
+        xhr: true,
+        catalog: { [id]: { sections: [{ section: code, kind: 'ท' }] } },
+      });
+    },
+    { id: subject, code: section },
+  );
+  const add = page
+    .getByRole('button', { name: 'เพิ่มให้', exact: true })
+    .and(page.locator('[data-fill-press]'));
+  await expect(add).toBeVisible();
+  await page.waitForTimeout(700);
+  await add.click();
+  await expect(page.locator('[data-fill="done"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(
+    await page.evaluate(() =>
+      window.replica.state.list.map((row) => `${row.subjectId} ${row.section}`),
+    ),
+  ).toEqual([`${subject} ${section}`]);
+  expect(
+    await page.evaluate(() => ({
+      forbidden: window.replica.forbidden(),
+      writes: window.replica.counters.writes,
+      continue: window.replica.counters.clicks.continue ?? 0,
+      confirm: window.replica.counters.clicks.confirm ?? 0,
+    })),
+  ).toEqual({ forbidden: 0, writes: 0, continue: 0, confirm: 0 });
+  expect(mock.scriptReads()).toEqual([]);
+  expect(mock.apiCalls()).toEqual([]);
+});
+
+test('acts on nothing when the registration route shows the pre registration markup', async ({
   context,
   mock,
   serviceWorker,
@@ -92,9 +169,10 @@ test('stays at L0 on the registration route over the pre registration markup', a
   const page = await openPlanner(context);
   await planWithKit(page, serviceWorker, SUBJECTS);
   mock.clearApiCalls();
-  await page.goto(`${PRE_REGISTRATION_URL}?build=verified#/registration`);
+  await page.goto(`${PRE_REGISTRATION_URL}?build=regular#/registration`);
   await page.waitForFunction(() => 'replica' in window);
-  await expectQuietHelper(page, mock);
+  await expect(page.locator('#kcp-regis-card')).toBeVisible();
+  await expectNothingSent(page, mock);
   expect(
     await page.evaluate(() => ({
       clicks: window.replica.counters.clicks,
