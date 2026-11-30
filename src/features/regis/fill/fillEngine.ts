@@ -16,6 +16,7 @@
 import type { Plan } from '@/lib/domain/plan';
 import type { HostObservation } from '@/lib/regis/hostObservation';
 import type { RegistrationKit } from '@/lib/regis/kitSchema';
+import type { CompanionRoute } from '@/lib/routing/registrationRoute';
 import {
   listClash,
   listedState,
@@ -93,6 +94,12 @@ export const FILL_TIMING: FillTiming = {
 
 export interface FillDeps {
   doc: Document;
+  /**
+   * The companion page the run reads and acts on, pre registration unless named. On
+   * regular registration the add card is read without the (ล่วงหน้า) span, and the
+   * registered summary ends the run (ADR-0081).
+   */
+  page?: CompanionRoute;
   plan: Plan;
   kit: RegistrationKit;
   targets: readonly FillTarget[];
@@ -131,6 +138,7 @@ function stop(reason: StopReason): never {
 
 export async function runFill(deps: FillDeps): Promise<FillOutcome> {
   const { doc, plan, kit, tripwire } = deps;
+  const hostPage = deps.page ?? 'preRegistration';
   const timing = deps.timing ?? FILL_TIMING;
   const now = deps.now ?? (() => Date.now());
   const planned = new Set(deps.targets.map((target) => target.subjectId));
@@ -156,11 +164,17 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
   // for, and this holds without the tripwire, which some browsers lack. The host's confirm
   // dialog, which only the student's press of the host's continue control opens, ends the
   // run at the reading it first shows in, whatever step the run is at, so KCP neither acts
-  // nor waits under it.
+  // nor waits under it. On regular registration the registered summary, which the host
+  // swaps in for the add card in the same panel after a registration or a period check,
+  // ends the run as a panel that left does.
   const startPanel = panelOf(doc);
   function read(): HostObservation | null {
-    const reading = readHostPage(doc, planned);
-    if (reading.reading === 'absent' || panelOf(doc) !== startPanel) {
+    const reading = readHostPage(doc, planned, hostPage);
+    if (
+      reading.reading === 'absent' ||
+      reading.reading === 'summary' ||
+      panelOf(doc) !== startPanel
+    ) {
       stop(acted ? 'pageChanged' : 'notReady');
     }
     if (reading.reading !== 'ok') return null;
@@ -236,11 +250,11 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
       return;
     }
     await act(() => {
-      const activator = resolveActivator(doc, which);
+      const activator = resolveActivator(doc, which, hostPage);
       return activator === null ? null : openMenu(activator);
     });
     const options = await waitFor(
-      () => resolveOptions(doc, which),
+      () => resolveOptions(doc, which, hostPage),
       timing.settle,
       'notRecognised',
     );
@@ -249,7 +263,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
     await act(() => {
       // The identity proof runs again on the list as it stands at the click, so a list
       // that changed after the read, such as a curriculum added to the code, is stale.
-      const fresh = resolveOptions(doc, which);
+      const fresh = resolveOptions(doc, which, hostPage);
       const option = fresh?.[index];
       return fresh !== null &&
         option !== undefined &&
@@ -260,7 +274,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
     await waitFor(
       (observation) =>
         selected(observation, which)?.section === half.code &&
-        resolveOptions(doc, which) === null
+        resolveOptions(doc, which, hostPage) === null
           ? true
           : null,
       timing.settle,
@@ -349,7 +363,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
       if (card?.status !== 'empty') stop('fieldNotEmpty');
       deps.onStep(target.subjectId, 'enter', []);
       await act(() => {
-        const field = resolveField(doc);
+        const field = resolveField(doc, hostPage);
         return field === null ? null : enterSubjectId(field, target.id);
       });
       deps.onStep(target.subjectId, 'wait', []);
@@ -381,7 +395,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
       );
       await conditionShown(target.subjectId);
       await act(() => {
-        const button = resolveAcknowledge(doc);
+        const button = resolveAcknowledge(doc, hostPage);
         return button === null ? null : pressAcknowledge(button);
       });
       await waitFor(
@@ -427,7 +441,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
         row.colour === 'fits' &&
         row.primary?.section === target.primary.code &&
         practiceHolds(row, target);
-      const add = holds ? resolveAdd(doc) : null;
+      const add = holds ? resolveAdd(doc, hostPage) : null;
       return !holds ? 'stale' : add === null ? null : pressAdd(add);
     });
     await waitFor(

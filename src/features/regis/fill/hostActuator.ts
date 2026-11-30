@@ -6,11 +6,14 @@
 // it checks the card and the target again. A denied label or a forbidden container is a
 // refusal, which ends the run and latches fill off for the build; a card that is busy, a
 // control that went stale or disabled, focus inside the card, or an unexpected dialog is
-// stale, which ends the run without a latch so the student can continue.
+// stale, which ends the run without a latch so the student can continue. On regular
+// registration anything of the registered summary on the page is stale too (ADR-0081),
+// checked in the same task as the event, so a summary the host swaps in between two
+// steps never takes an event.
 
 import { HOST_LABELS, SECTION_LABEL, isLabel } from '@/lib/regis/hostContract';
 import type { PlannedSubjectId } from '@/lib/regis/plannedId';
-import { text } from '../host/hostDom';
+import { registeredSummary, text } from '../host/hostDom';
 import { insideForbidden, isDeniedLabel } from './denylist';
 import type { ControlKind, HostControl } from './hostControls';
 
@@ -54,6 +57,7 @@ function stale(control: HostControl): boolean {
   return (
     !element.isConnected ||
     !card.isConnected ||
+    (control.page === 'registration' && registeredSummary(doc)) ||
     control.allowed.some((node) => !node.contains(element)) ||
     card.classList.contains('v-card--disabled') ||
     card.querySelector('.v-card__progress') !== null ||

@@ -1335,3 +1335,163 @@ describe('runFill timing', () => {
     expect(replica?.counters.clicks).toEqual({});
   });
 });
+
+// The engine on the regular registration page of app.007fff85 (ADR-0081), against the
+// replica rendered as that page. Before the first registration its add card fills as the
+// pre registration card does. The summary, which the host swaps in for the add card in the
+// same panel after a registration or a period check, ends a run at once and is never
+// acted on, and the page read as pre registration is one KCP does not recognise.
+describe('runFill on the regular registration page', () => {
+  const REGULAR_TIMING: FillTiming = {
+    poll: 2,
+    answer: 5000,
+    settle: 150,
+    acknowledge: 0,
+    quiet: 0,
+  };
+
+  function regular(patch: ReplicaPatch = {}): Replica {
+    const page = mountReplica(document, patch, {
+      route: 'a1e43722',
+      poll: 0,
+      page: 'registration',
+    });
+    replica = page;
+    return page;
+  }
+
+  function regularDeps(
+    setupOf: ReturnType<typeof setup>,
+    onStep: FillDeps['onStep'] = () => undefined,
+  ): FillDeps {
+    return {
+      doc: document,
+      page: 'registration',
+      plan: setupOf.plan,
+      kit: setupOf.kit,
+      targets: setupOf.targets,
+      allowFull: new Set(),
+      stopRequested: () => false,
+      onStep,
+      onRefusal: () => undefined,
+      conditionShownSince: () => 0,
+      tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
+      timing: REGULAR_TIMING,
+    };
+  }
+
+  it('enters, chooses, and adds through the add card with no span', async () => {
+    const setupOf = setup([LOCKED]);
+    const page = regular();
+    page.configure({ delay: 5, catalog: setupOf.catalog });
+    expect(await runFill(regularDeps(setupOf))).toEqual({
+      status: 'done',
+      filled: 1,
+    });
+    expect(page.state.list.map((row) => row.section)).toEqual(['1', '101']);
+    expect(page.counters.writes).toBe(0);
+  });
+
+  it('acknowledges the grade dialog there after the condition shows', async () => {
+    const setupOf = setup([SINGLE]);
+    const page = regular();
+    page.configure({
+      delay: 5,
+      catalog: {
+        [A]: {
+          sections: setupOf.catalog[A]?.sections ?? [],
+          prerequisites: ['01476105'],
+        },
+      },
+    });
+    const steps: FillStep[] = [];
+    const outcome = await runFill(
+      regularDeps(setupOf, (_subject, step) => {
+        steps.push(step);
+      }),
+    );
+    expect(outcome.status).toBe('done');
+    expect(steps).toContain('conditional');
+    expect(page.counters.clicks.acknowledge).toBe(1);
+  });
+
+  it.each<FillStep>(['wait', 'choose', 'add'])(
+    'stops at once when the summary replaces the add card at the %s step',
+    async (at) => {
+      const setupOf = setup([SINGLE, { ...SINGLE, id: B, day: 3 }]);
+      const page = regular();
+      page.configure({ delay: 20, catalog: setupOf.catalog });
+      const outcome = await runFill(
+        regularDeps(setupOf, (_subject, step) => {
+          if (step === at) {
+            page.set({
+              step: 3,
+              results: [{ subjectId: A, section: '1', kind: 'ท', grade: '' }],
+            });
+          }
+        }),
+      );
+      expect(outcome).toMatchObject({
+        status: 'stopped',
+        reason: 'pageChanged',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(page.counters.writes).toBe(0);
+      for (const name of [
+        'acdAdd',
+        'acdChange',
+        'acdWithdraw',
+        'acdContinue',
+        'acdConfirm',
+        'acdField',
+        'queueCancel',
+        'transactions',
+      ]) {
+        expect(page.counters.clicks[name] ?? 0, name).toBe(0);
+        expect(page.counters.untrustedOn[name] ?? 0, name).toBe(0);
+      }
+    },
+  );
+
+  it.each([undefined, 'summaryAsAdd'] as const)(
+    'starts nothing on the summary, however its area is laid out (%s)',
+    async (variant) => {
+      const setupOf = setup([SINGLE]);
+      const page = regular({ step: 3, results: [] });
+      page.configure({
+        delay: 5,
+        catalog: setupOf.catalog,
+        ...(variant === undefined ? {} : { variant }),
+      });
+      expect(await runFill(regularDeps(setupOf))).toMatchObject({
+        status: 'stopped',
+        reason: 'notReady',
+      });
+      expect(page.interactions()).toBe(0);
+    },
+  );
+
+  it('stops at the regular confirm dialog and presses nothing in it', async () => {
+    const setupOf = setup([SINGLE]);
+    const page = regular({ dialog: { kind: 'confirm' } });
+    page.configure({ delay: 5, catalog: setupOf.catalog });
+    expect(await runFill(regularDeps(setupOf))).toMatchObject({
+      status: 'stopped',
+      reason: 'confirmOpen',
+    });
+    expect(page.interactions()).toBe(0);
+  });
+
+  it('acts on nothing when the regular page is read as pre registration', async () => {
+    const setupOf = setup([SINGLE]);
+    const page = regular();
+    page.configure({ delay: 5, catalog: setupOf.catalog });
+    expect(
+      await runFill({ ...regularDeps(setupOf), page: 'preRegistration' }),
+    ).toMatchObject({
+      status: 'stopped',
+      reason: 'notRecognised',
+    });
+    expect(page.interactions()).toBe(0);
+  });
+});

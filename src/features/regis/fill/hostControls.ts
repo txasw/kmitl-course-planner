@@ -6,9 +6,22 @@
 // from the one add card and by its own label, fresh at the step that uses it, and comes
 // back as a handle only this module can make; anything that does not read as the tested
 // build does resolves to null. There is no way here to find any other button.
+//
+// Each resolver reads the add card as the companion page it is named for prints it,
+// pre registration unless another is named (ADR-0081). On regular registration the card
+// is found only while nothing of the registered summary shows, since every add or change
+// there takes effect at once, so no handle can come from the summary however it is laid
+// out.
 
 import { HOST_LABELS, SECTION_LABEL, isLabel } from '@/lib/regis/hostContract';
-import { addRowsOf, cardsHeaded, cellsOf, text } from '../host/hostDom';
+import type { CompanionRoute } from '@/lib/routing/registrationRoute';
+import {
+  addRowsOf,
+  cardsHeaded,
+  cellsOf,
+  registeredSummary,
+  text,
+} from '../host/hostDom';
 import { insideForbidden, isDeniedLabel } from './denylist';
 
 export type ControlKind =
@@ -23,6 +36,8 @@ class Control<K extends ControlKind> {
     readonly card: Element,
     /** The one menu or dialog this control may sit in. */
     readonly allowed: readonly Element[],
+    /** The companion page the card was read as, for the actuator's page check. */
+    readonly page: CompanionRoute,
   ) {}
   get brand(): boolean {
     return this.#brand;
@@ -46,9 +61,16 @@ function attempt<T>(read: () => T | null): T | null {
   }
 }
 
-/** The one add card on the page, or null when there is none or more than one. */
-export function addCard(doc: Document): Element | null {
-  const cards = cardsHeaded(doc, HOST_LABELS.addHeading);
+/**
+ * The one add card on the page, or null when there is none or more than one, and on
+ * regular registration while anything of the registered summary shows.
+ */
+export function addCard(
+  doc: Document,
+  page: CompanionRoute = 'preRegistration',
+): Element | null {
+  if (page === 'registration' && registeredSummary(doc)) return null;
+  const cards = cardsHeaded(doc, HOST_LABELS.addHeading, page);
   return cards.length === 1 ? (cards[0] ?? null) : null;
 }
 
@@ -56,40 +78,53 @@ function make<K extends ControlKind>(
   kind: K,
   element: Element | null | undefined,
   card: Element,
+  page: CompanionRoute,
   allowed: readonly Element[] = [],
 ): HostControl<K> | null {
   if (!(element instanceof HTMLElement)) return null;
   if (insideForbidden(element, allowed) || isDeniedLabel(text(element))) {
     return null;
   }
-  return new Control(kind, element, card, allowed);
+  return new Control(kind, element, card, allowed, page);
 }
 
-export function resolveField(doc: Document): HostControl<'field'> | null {
+/** The subject id field in the second cell of the card's add row, or null. */
+function fieldOf(card: Element): HTMLInputElement | null {
+  const add = addRowsOf(card)?.add;
+  const input =
+    add === undefined
+      ? null
+      : cellsOf(add)[1]?.querySelector('.v-text-field input');
+  return input instanceof HTMLInputElement ? input : null;
+}
+
+export function resolveField(
+  doc: Document,
+  page: CompanionRoute = 'preRegistration',
+): HostControl<'field'> | null {
   return attempt(() => {
-    const card = addCard(doc);
-    const add = card === null ? undefined : addRowsOf(card)?.add;
-    if (card === null || add === undefined) return null;
-    const input = cellsOf(add)[1]?.querySelector('.v-text-field input');
-    return input instanceof HTMLInputElement
-      ? make('field', input, card)
-      : null;
+    const card = addCard(doc, page);
+    const input = card === null ? null : fieldOf(card);
+    return card === null || input === null
+      ? null
+      : make('field', input, card, page);
   });
 }
 
 export function resolveActivator(
   doc: Document,
   which: 'primary' | 'practice',
+  page: CompanionRoute = 'preRegistration',
 ): HostControl<'activator'> | null {
   return attempt(() => {
-    const card = addCard(doc);
+    const card = addCard(doc, page);
     const rows = card === null ? null : addRowsOf(card);
     const row = which === 'primary' ? rows?.add : rows?.practice;
     if (card === null || row === undefined) return null;
     const slot = cellsOf(row)[4]?.querySelector(
       '.v-select .v-input__slot[role="button"][aria-owns]',
     );
-    return make('activator', slot, card);
+    return make('activator', slot, card, page);
   });
 }
 
@@ -97,9 +132,10 @@ export function resolveActivator(
 export function resolveOptions(
   doc: Document,
   which: 'primary' | 'practice',
+  page: CompanionRoute = 'preRegistration',
 ): SectionOption[] | null {
   return attempt(() => {
-    const activator = resolveActivator(doc, which);
+    const activator = resolveActivator(doc, which, page);
     if (activator === null) return null;
     const owns = activator.element.getAttribute('aria-owns') ?? '';
     const listbox = doc.getElementById(owns);
@@ -117,7 +153,7 @@ export function resolveOptions(
     const options: SectionOption[] = [];
     for (const element of all) {
       const match = SECTION_LABEL.exec(text(element));
-      const control = make('option', element, activator.card, [menu]);
+      const control = make('option', element, activator.card, page, [menu]);
       if (match?.[1] === undefined || control === null) return null;
       options.push({
         control,
@@ -131,18 +167,24 @@ export function resolveOptions(
 
 /**
  * The local add button: the first button of the block right after the add table, green
- * and labelled Add, with the deep orange button labelled Continue after that block, so a
- * swapped or relabelled order resolves nothing. The Continue label is read, never only
- * the colour: another area of a registration page with the same table, block, and button
- * shape, such as the add, change, and withdraw area, follows its block with a confirm.
+ * and labelled Add, with the deep orange button labelled Continue after that block, in
+ * the card whose add row holds the subject id field, so a swapped or relabelled order, or
+ * a card with no field, resolves nothing. The Continue label is read, never only the
+ * colour: another area of a registration page with the same table, block, and button
+ * shape, such as the add, change, and withdraw area, follows its block with a confirm
+ * that carries the same green as the local add.
  */
-export function resolveAdd(doc: Document): HostControl<'add'> | null {
+export function resolveAdd(
+  doc: Document,
+  page: CompanionRoute = 'preRegistration',
+): HostControl<'add'> | null {
   return attempt(() => {
-    const card = addCard(doc);
+    const card = addCard(doc, page);
     const block = card?.querySelector('.v-data-table')?.nextElementSibling;
     const button = block?.firstElementChild;
     if (
       card === null ||
+      fieldOf(card) === null ||
       block?.matches('div.mt-2') !== true ||
       block.nextElementSibling?.matches('button.v-btn.deep-orange') !== true ||
       !isLabel(text(block.nextElementSibling), HOST_LABELS.continueAnchor) ||
@@ -151,7 +193,7 @@ export function resolveAdd(doc: Document): HostControl<'add'> | null {
     ) {
       return null;
     }
-    return make('add', button, card);
+    return make('add', button, card, page);
   });
 }
 
@@ -161,9 +203,10 @@ export function resolveAdd(doc: Document): HostControl<'add'> | null {
  */
 export function resolveAcknowledge(
   doc: Document,
+  page: CompanionRoute = 'preRegistration',
 ): HostControl<'acknowledge'> | null {
   return attempt(() => {
-    const card = addCard(doc);
+    const card = addCard(doc, page);
     const open = [
       ...doc.querySelectorAll('.v-dialog__content--active .v-dialog--active'),
     ];
@@ -185,6 +228,6 @@ export function resolveAcknowledge(
     ) {
       return null;
     }
-    return make('acknowledge', button, card, [dialog, content]);
+    return make('acknowledge', button, card, page, [dialog, content]);
   });
 }

@@ -121,3 +121,58 @@ describe('the host control allowlist', () => {
     expect(resolveAdd(document)).toBeNull();
   });
 });
+
+describe('the allowlist on the regular registration page', () => {
+  function regular(patch: ReplicaPatch = {}, config: ReplicaConfig = {}) {
+    replica = mountReplica(document, patch, { page: 'registration' });
+    replica.configure(config);
+    return replica;
+  }
+
+  function resolveAll(page: 'preRegistration' | 'registration') {
+    return [
+      resolveField(document, page),
+      resolveActivator(document, 'primary', page),
+      resolveOptions(document, 'primary', page),
+      resolveAdd(document, page),
+      resolveAcknowledge(document, page),
+    ];
+  }
+
+  it('resolves the field, the select, and the add of the card with no span', () => {
+    regular(OFFERED);
+    expect(resolveField(document, 'registration')?.kind).toBe('field');
+    expect(resolveActivator(document, 'primary', 'registration')?.kind).toBe(
+      'activator',
+    );
+    expect(
+      resolveAdd(document, 'registration')?.element.getAttribute('data-count'),
+    ).toBe('add');
+  });
+
+  it('resolves nothing of that card when it is read as pre registration', () => {
+    regular(OFFERED);
+    expect(resolveAll('preRegistration')).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it.each([undefined, 'summaryAsAdd'] as const)(
+    'resolves nothing on the summary, however its area is laid out (%s)',
+    (variant) => {
+      regular(
+        { step: 3, results: [] },
+        variant === undefined ? {} : { variant },
+      );
+      const confirm = document.querySelector('[data-count="acdConfirm"]');
+      expect(confirm).toHaveClass('green');
+      for (const page of ['preRegistration', 'registration'] as const) {
+        expect(resolveAll(page)).toEqual([null, null, null, null, null]);
+      }
+    },
+  );
+});
