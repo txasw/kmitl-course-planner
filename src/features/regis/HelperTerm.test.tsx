@@ -21,7 +21,7 @@ import {
   makeSection,
 } from '../../../tests/support/domain-builders';
 import { fillStore } from './fill/fillRun';
-import { startVisit } from './helperStore';
+import { helperStore, startVisit } from './helperStore';
 import { hostStore } from './host/hostStore';
 import { RegisHelper } from './RegisHelper';
 import { regisStore } from './regisStore';
@@ -245,8 +245,37 @@ describe('the helper before the page term is read', () => {
     const add = within(card).getByRole('button', { name: 'เพิ่มให้' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription(
-      'ลงทะเบียนแล้ว KCP จึงไม่เพิ่มให้ในหน้านี้ เพราะการเพิ่มหรือเปลี่ยนวิชาที่นี่มีผลทันที กรอกรหัสวิชาจากเช็กลิสต์',
+      'ลงทะเบียนแล้ว KCP จึงไม่เพิ่มให้ในหน้านี้ เพราะการเพิ่มหรือเปลี่ยนวิชาที่นี่มีผลทันที ตรวจรายวิชาที่ลงทะเบียนแล้วในรายการของหน้าเว็บ',
     );
+  });
+
+  it('keeps the last statuses on the registered summary, never still to add', () => {
+    window.location.hash = '#/registration';
+    act(() => {
+      planStore.getState().hydrate([SEM1]);
+      planStore.getState().setActivePlan('sem1');
+      hostStore
+        .getState()
+        .record(
+          { surrogate: false, build: 'tested' },
+          { reading: 'summary', term: { year: '2569', semester: '1' } },
+        );
+    });
+    render(<RegisHelper />);
+    // The add card showed the subject added earlier in this visit, before the swap.
+    act(() => {
+      helperStore.setState({ last: { '01000001': 'added' } });
+    });
+    const card = screen.getByRole('region', { name: 'เช็กลิสต์' });
+    expect(
+      within(card).getByRole('button', {
+        name: '01000001 วิชา 01000001, เพิ่มแล้ว ตรงแผน',
+      }),
+    ).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('ยังไม่เพิ่ม');
+    // The summary has no list to check and no continue control, so no hand off line.
+    expect(card).not.toHaveTextContent('ดำเนินการต่อ');
+    expect(helperStore.getState().last).toEqual({ '01000001': 'added' });
   });
 
   it('shows no count on the folded launcher for a plan of an unread term', () => {

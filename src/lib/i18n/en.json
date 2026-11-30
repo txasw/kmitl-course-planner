@@ -709,7 +709,7 @@
   "regis.copiedAnnounce": "Copied {subjectId}",
   "regis.addForMe": "Add for me",
   "regis.addForMe.otherPage": "Add for me works on the pre registration and registration pages. Type the subject id from the checklist.",
-  "regis.addForMe.registered": "You have registered. KCP does not add on this page, since each add or change here takes effect at once. Type the subject id from the checklist.",
+  "regis.addForMe.registered": "You have registered. KCP does not add on this page, since each add or change here takes effect at once. Check your registered subjects in the page's own list.",
   "regis.addForMe.checking": "KCP is checking this page version",
   "regis.addForMe.unavailable": "Add for me is not available yet",
   "regis.addForMe.off": "Add for me is off",
