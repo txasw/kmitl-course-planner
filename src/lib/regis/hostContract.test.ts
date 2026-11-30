@@ -5,12 +5,14 @@ import {
   CREDIT_TOTAL,
   HOST_LABELS,
   LIST_HEADER_CLASSES,
+  REGISTRATION_TESTED_BUILDS,
   SCRIPT_NAME,
   SECTION_LABEL,
   TERM_TEXT,
   hostPair,
   isLabel,
   isTestedBuild,
+  isTestedRegistrationBuild,
   isTestedVendor,
   rowColour,
 } from './hostContract';
@@ -208,5 +210,26 @@ describe('the page build pair', () => {
   it('knows the vendor script KCP was tested with', () => {
     expect(isTestedVendor('chunk-vendors.7ab4925e.js')).toBe(true);
     expect(isTestedVendor('chunk-vendors.00000000.js')).toBe(false);
+  });
+});
+
+describe('the regular registration build list', () => {
+  it('holds the pair read on 2026-11-30 and nothing of the pre registration list', () => {
+    expect(
+      isTestedRegistrationBuild([
+        'chunk-vendors.7ab4925e.js',
+        'app.007fff85.js',
+      ]),
+    ).toBe(true);
+    expect(isTestedRegistrationBuild(['app.007fff85.js'])).toBe(false);
+    expect(
+      isTestedRegistrationBuild([
+        'app.a1e43722.js',
+        'chunk-vendors.7ab4925e.js',
+      ]),
+    ).toBe(false);
+    expect(REGISTRATION_TESTED_BUILDS).toEqual([
+      ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'],
+    ]);
   });
 });

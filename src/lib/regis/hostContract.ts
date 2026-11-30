@@ -65,6 +65,28 @@ export const TESTED_BUILDS: readonly (readonly [string, string])[] = [
   ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'],
 ];
 
+/**
+ * The host script names the observer and fill were tested against on the regular
+ * registration page (ADR-0081), a list of its own, both required. app.007fff85 beside
+ * chunk-vendors.7ab4925e was read as text on 2026-11-30, with no request to the host and
+ * nothing of it run, and the owner approved the result after a read only look at the live
+ * page that day: its Registration route renders the same stepper and header row as pre
+ * registration, and in the state before the first registration a RegisAddSubject card
+ * that is a near copy of the pre registration add card. The table, the subject id field
+ * and its one eligibility read, the section and practice selects, the local add button,
+ * the continue button, and the grade not announced dialog with its one acknowledgement
+ * are the same; its heading has no (ล่วงหน้า) span, its seat cells read other fields, a
+ * cooperative course guard can refuse a local add with a toast, and its confirm dialog has
+ * a title of its own. Once the student has registered the page shows a summary with the
+ * add, change, and withdraw area and the queue panel, where KCP never acts. The host check
+ * never runs on this page, which stays quiet (ADR-0075), so a build is tested here only
+ * by its exact names in this list.
+ */
+export const REGISTRATION_TESTED_BUILDS: readonly (readonly [
+  string,
+  string,
+])[] = [['app.007fff85.js', 'chunk-vendors.7ab4925e.js']];
+
 /** Host labels in Thai and English, matched by exact equality after trimming. */
 export const HOST_LABELS = {
   addHeading: ['รายการวิชาที่ต้องการลงทะเบียน', 'List of subjects to register'],
@@ -198,5 +220,17 @@ export function hostPair(
 export function isTestedBuild(names: readonly string[]): boolean {
   return TESTED_BUILDS.some((build) =>
     build.every((name) => names.includes(name)),
+  );
+}
+
+/**
+ * Whether the page's one app and one vendor script are a pair tested on regular
+ * registration. A page with a second app or vendor script is not, so no script beside
+ * the tested pair is taken for part of it.
+ */
+export function isTestedRegistrationBuild(names: readonly string[]): boolean {
+  const pair = hostPair(names);
+  return REGISTRATION_TESTED_BUILDS.some(
+    ([app, vendors]) => pair?.app === app && pair.vendors === vendors,
   );
 }
