@@ -96,15 +96,19 @@ export function useHelperModel(): HelperModel {
   const stopped = run.status === 'stopped' && run !== cleared ? run : null;
   const stopSubject = stopped?.subjectId ?? null;
   const stopReason = stopped?.reason ?? null;
-  // Only a stale page reads the last statuses, so a fresh reading never depends on them.
-  const lastShown = stale ? last : NO_STATUSES;
+  // The registered summary is not read (ADR-0081), so like a stale page it keeps the last
+  // statuses shown in this visit rather than reading every subject as still to add, which
+  // would send the student to add again where each add takes effect at once. Only these
+  // two read the last statuses, so a fresh reading never depends on them.
+  const held = stale || registered;
+  const lastShown = held ? last : NO_STATUSES;
   const { statuses, sent } = useMemo(
     () =>
       checklist === null
         ? { statuses: NO_STATUSES, sent: false }
         : deriveHelperStatuses({
             checklist,
-            stale,
+            stale: held,
             last: lastShown,
             adding,
             stop:
@@ -112,13 +116,13 @@ export function useHelperModel(): HelperModel {
                 ? null
                 : { subjectId: stopSubject, reason: stopReason },
           }),
-    [checklist, stale, lastShown, adding, stopSubject, stopReason],
+    [checklist, held, lastShown, adding, stopSubject, stopReason],
   );
 
   // The page's own statuses become the last known ones the moment it cannot be read.
   useEffect(() => {
-    if (!stale && checklist !== null) recordLast(statuses);
-  }, [stale, checklist, statuses]);
+    if (!held && checklist !== null) recordLast(statuses);
+  }, [held, checklist, statuses]);
 
   const rows = checklist?.rows ?? [];
   const order = rows.map((row) => row.subjectId);
@@ -171,7 +175,8 @@ export function useHelperModel(): HelperModel {
     total: rows.length,
     handOff: showsHandOff({
       onPage: route !== null,
-      stale,
+      // The summary has no list left to check and no continue control to press.
+      stale: held,
       sent,
       running: run.status === 'running',
       confirmOpen,

@@ -112,8 +112,10 @@ panel that left, and the actuator checks for the summary again in the same task 
 
 **The helper.** Add for me, Add all, the fill switch, and Check again show on both pages. On the
 registered summary Add for me has a reason of its own, read before every reason but another page:
-KCP does not add there, since each add or change there takes effect at once, and the student types
-the subject id from the checklist. The other page sentence names both pages, the hand off line
+KCP does not add there, since each add or change there takes effect at once, and the student checks
+the registered subjects in the page's own list. The checklist keeps the last statuses shown in this
+visit there, as on a page that cannot be read, and shows no hand off line, so it never reads a
+subject the student just registered as still to add. The other page sentence names both pages, the hand off line
 names regular registration there, and the helper waits for the first reading and the page term
 there as on pre registration. The term line says KCP does not read the page when the build was not
 tested for that page or in a staff session.
@@ -146,8 +148,10 @@ page's own eligibility read, as on pre registration, and the tripwire counts it 
 - A student on regular registration before the first confirm gets Add for me and Add all on the
   tested build; the student still reviews the page's list and presses ดำเนินการต่อ and the confirm
   themselves.
-- Once registered, the helper says why it does not add, and the checklist shows each subject as
-  still to add, since the summary is not read.
+- Once registered, the helper says why it does not add and points to the page's own registered
+  list. The checklist keeps the statuses last shown in this visit, since the summary is not read;
+  a summary opened in a new visit shows each subject as still to add, with the same reason beside
+  Add for me.
 - Any redeploy of the app script turns fill and the observer off on `#/registration` until a review
   adds the new pair to the list, since no check runs there.
 - The observer health is now kept per page for an untested build, so moving between the two pages
