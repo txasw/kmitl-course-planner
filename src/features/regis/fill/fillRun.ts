@@ -1,6 +1,6 @@
 // The lifecycle of a fill run (ADR-0078), held in memory. A run starts only from a
-// student press, which it consumes, on the pre registration route, on a tested host build
-// that no refusal latched,
+// student press, which it consumes, on the pre registration or the regular registration
+// route (ADR-0081), on a host build tested for that route that no refusal latched,
 // outside a staff surrogate session, while the student's fill switch is on, while the
 // helper shows and the planner is closed, and never while another run or a prepare run is
 // active. It is
@@ -93,10 +93,11 @@ export async function startFill(
   if (!consumeStudentPress(press)) return;
   // The host check's verdict stands for the whole document, so a student who moves from
   // pre registration to another route keeps a verified build: the route is checked here
-  // too, not only by the helper hiding the press.
+  // too, not only by the helper hiding the press, and the build gate reads it as that
+  // route's own.
   const page = companionRoute(readLocationHash());
   if (
-    page !== 'preRegistration' ||
+    page === null ||
     fillStore.getState().run.status === 'running' ||
     regisStore.getState().run.status === 'running' ||
     regisStore.getState().fill.off ||
@@ -141,6 +142,7 @@ export async function startFill(
   try {
     outcome = await runFill({
       doc: document,
+      page,
       plan: request.plan,
       kit: request.kit,
       targets,
