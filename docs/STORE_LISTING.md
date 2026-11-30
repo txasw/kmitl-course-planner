@@ -78,16 +78,19 @@ What it does:
   removed section is flagged rather than silently wrong.
 - Export a plan as an image at a fixed size for sharing, a phone or tablet wallpaper, or
   print, or copy it as plain text for chat apps, with an optional exam schedule.
-- On the pre registration page, follow a checklist of your planned subjects read from the
-  page, and press Add for me to enter them into the page's own form one at a time. You
-  check the list and submit it yourself.
+- On the pre registration page, and on the registration page before your first confirm,
+  follow a checklist of your planned subjects read from the page, and press Add for me to
+  enter them into the page's own form one at a time. You check the list and submit it
+  yourself. Once you have registered, it does not add.
 - Open the planner from the Planner button on the registration site, from the toolbar
   icon, or with Alt+Shift+P (Option+Shift+P on macOS).
 
 Privacy: all data stays in your browser. There is no account, no backend, and no
 analytics or telemetry of any kind. The extension never submits forms and never performs
-registration actions. On the pre registration page, only when you press Add for me, it enters
-your planned subjects into the page's own form for you to review; you submit it yourself.
+registration actions. On the pre registration page, and on the registration page before your
+first confirm, only when you press Add for me, it enters your planned subjects into the
+page's own form for you to review; you submit it yourself. Once you have registered, it
+does not add.
 
 ### Thai, short summary
 
@@ -116,15 +119,16 @@ KCP อ่านข้อมูลสาธารณะชุดเดียว�
 - ตรวจสอบตารางกับข้อมูลจริงเมื่อเปิด เพื่อแจ้งเตือนเมื่อเวลาถูกเปลี่ยนหรือกลุ่มเรียนถูกถอนออก
 - ส่งออกตารางเป็นรูปภาพตามขนาดที่กำหนดสำหรับแชร์ ภาพพื้นหลังโทรศัพท์หรือแท็บเล็ต หรือพิมพ์
   หรือคัดลอกเป็นข้อความสำหรับแอปแชท และเลือกแสดงตารางสอบได้
-- ในหน้าลงทะเบียนล่วงหน้า ดูรายการวิชาที่วางแผนไว้พร้อมสถานะที่อ่านจากหน้าเว็บ และกด เพิ่มให้
-  เพื่อใส่วิชาลงในฟอร์มของหน้าเว็บทีละวิชา แล้วตรวจรายการและส่งเอง
+- ในหน้าลงทะเบียนล่วงหน้า และในหน้าลงทะเบียนก่อนยืนยันครั้งแรก ดูรายการวิชาที่วางแผนไว้พร้อมสถานะ
+  ที่อ่านจากหน้าเว็บ และกด เพิ่มให้ เพื่อใส่วิชาลงในฟอร์มของหน้าเว็บทีละวิชา แล้วตรวจรายการและส่งเอง
+  เมื่อลงทะเบียนแล้วจะไม่เพิ่มวิชาให้
 - เปิดตัววางแผนได้จากปุ่ม Planner บนหน้าลงทะเบียน จากไอคอนบนแถบเครื่องมือ หรือกด Alt+Shift+P
   (Option+Shift+P บน macOS)
 
 ความเป็นส่วนตัว: ข้อมูลทั้งหมดอยู่ในเบราว์เซอร์ของคุณ ไม่มีบัญชีผู้ใช้ ไม่มีเซิร์ฟเวอร์ และไม่มีการเก็บสถิติ
 หรือการติดตามใด ๆ ส่วนขยายนี้ไม่ส่งแบบฟอร์มและไม่ทำ
-รายการลงทะเบียนแทนผู้ใช้ ในหน้าลงทะเบียนล่วงหน้า เมื่อผู้ใช้กด เพิ่มให้ เท่านั้น จึงใส่วิชาที่วางแผนไว้ลงในฟอร์มของหน้าเว็บ
-ให้ผู้ใช้ตรวจและส่งเอง
+รายการลงทะเบียนแทนผู้ใช้ ในหน้าลงทะเบียนล่วงหน้า และในหน้าลงทะเบียนก่อนยืนยันครั้งแรก เมื่อผู้ใช้กด เพิ่มให้
+เท่านั้น จึงใส่วิชาที่วางแผนไว้ลงในฟอร์มของหน้าเว็บ ให้ผู้ใช้ตรวจและส่งเอง เมื่อลงทะเบียนแล้วจะไม่เพิ่มวิชาให้
 
 ## Search and discovery
 
@@ -167,9 +171,11 @@ KCP KMITL finds the repository, the project site, and both listings under one ti
 KCP: Course Planner for KMITL is a visual weekly timetable planner for KMITL students.
 It reads the public course offering data the registration site already exposes, removes
 duplicate rows, and presents it as an interactive weekly grid with conflict detection,
-saved plans, and image export. On the pre registration page, only when the student
-presses Add for me, it enters the planned subjects into the page's own form for the
-student to review. It does not register for courses and never submits a form.
+saved plans, and image export. On the pre registration page, and on the registration
+page before the student's first confirm, only when the student presses Add for me, it
+enters the planned subjects into the page's own form for the student to review. Once the
+student has registered, it does not add. It does not register for courses and never
+submits a form.
 
 ## Permission justifications
 
@@ -185,9 +191,10 @@ reviewers. Each states what the permission is for and that data stays on the dev
 - Host access to https://regis.reg.kmitl.ac.th/*: Mount the planner interface on the
   registration site, read the public teach table course data the site itself loads, and
   read the current registration term that sets the default term of the search form,
-  and, on the pre registration page after you press Add for me, enter your planned subjects
-  into the page's own form for you to review. The extension never submits forms and never
-  performs registration actions.
+  and, on the pre registration page or on the registration page before your first confirm,
+  after you press Add for me, enter your planned subjects into the page's own form for you
+  to review. It does not add once you have registered. The extension never submits forms
+  and never performs registration actions.
 - Host access to https://api.reg.kmitl.ac.th/*: Read the public faculty, department,
   curriculum, and subject owner reference lists used to build the search filters. Read
   only.
