@@ -28,6 +28,15 @@ describe('nextHealth', () => {
     expect(run(['absent'])).toEqual({ status: 'waiting', strikes: 0 });
   });
 
+  it('waits on the regular registration summary, as no strike and no healthy reading', () => {
+    expect(run(['summary'])).toEqual({ status: 'waiting', strikes: 0 });
+    expect(run(['ok', 'summary'])).toEqual({ status: 'waiting', strikes: 0 });
+    expect(run(['drift', 'summary', 'drift'])).toEqual({
+      status: 'degraded',
+      strikes: 2,
+    });
+  });
+
   it('turns off for an untested host build whatever the page shows', () => {
     const gate = { surrogate: false, build: 'untested' as const };
     expect(run(['ok'], gate)).toEqual({

@@ -41,6 +41,7 @@ afterEach(() => {
     termWaitOver: false,
     termWaitDue: false,
     conditional: {},
+    registered: false,
   });
 });
 
@@ -158,5 +159,40 @@ describe('hostStore', () => {
     expect(state.termWaitOver).toBe(false);
     expect(state.termWaitDue).toBe(false);
     expect(state.lastTerm).toEqual(TERM);
+  });
+
+  it('holds the regular registration summary with its term, and no page', () => {
+    const { record } = hostStore.getState();
+    record(OPEN, { reading: 'ok', observation: observation({}) });
+    record(OPEN, { reading: 'summary', term: TERM });
+    expect(hostStore.getState()).toMatchObject({
+      registered: true,
+      page: null,
+      term: TERM,
+      health: { status: 'waiting', strikes: 0 },
+    });
+    record(OPEN, { reading: 'ok', observation: observation({ term: TERM }) });
+    expect(hostStore.getState().registered).toBe(false);
+    expect(hostStore.getState().page).not.toBeNull();
+  });
+
+  it('forgets the summary on a restart, and a surrogate session never holds it', () => {
+    const { record } = hostStore.getState();
+    record(OPEN, { reading: 'summary', term: TERM });
+    hostStore.getState().restart();
+    expect(hostStore.getState().registered).toBe(false);
+    record({ ...OPEN, surrogate: true }, { reading: 'summary', term: TERM });
+    expect(hostStore.getState()).toMatchObject({
+      registered: false,
+      term: null,
+    });
+  });
+
+  it('ends the wait for the term on a summary that shows none', () => {
+    const { record, dueTermWait } = hostStore.getState();
+    record(OPEN, { reading: 'summary', term: null });
+    expect(hostStore.getState().termWaitOver).toBe(false);
+    dueTermWait();
+    expect(hostStore.getState().termWaitOver).toBe(true);
   });
 });

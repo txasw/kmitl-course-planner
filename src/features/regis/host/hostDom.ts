@@ -7,7 +7,13 @@
 // of the header are never read. A toast's text is classified and dropped in the same
 // function, and a number that is not a planned subject id is not kept. A structure that
 // does not read as the contract says is a drift, and the whole reading is dropped.
+//
+// It reads the regular registration page too (ADR-0081), told by the page the caller
+// names: there the add card's heading carries no (ล่วงหน้า) span, and once the student has
+// registered the page shows its summary, which reads as that alone, with the term, and
+// nothing in it is projected or resolved.
 
+import type { CompanionRoute } from '@/lib/routing/registrationRoute';
 import {
   CREDIT_RANGE,
   CREDIT_TOTAL,
@@ -21,11 +27,17 @@ import {
 } from '@/lib/regis/hostContract';
 import {
   hostObservationSchema,
+  pageTermSchema,
   type HostObservation,
 } from '@/lib/regis/hostObservation';
 
+/**
+ * What one reading found: the page as the contract says, the regular registration
+ * summary with only the term the header shows, no panel yet, or a page that drifted.
+ */
 export type PageReading =
   | { reading: 'ok'; observation: HostObservation }
+  | { reading: 'summary'; term: HostObservation['term'] }
   | { reading: 'absent' | 'drift' };
 
 const DRIFT = new Error('host page drift');
@@ -59,21 +71,53 @@ function cell(row: Element, index: number): Element {
   return cellsOf(row)[index] ?? drift();
 }
 
-/** A card headed by a host heading with the early span beside it. */
+/**
+ * The cards headed by a host heading as the page prints it: on pre registration with the
+ * early span beside the heading, and on regular registration with no element in the
+ * heading at all, so neither page's card reads as the other's.
+ */
 export function cardsHeaded(
   doc: Document,
   heading: readonly string[],
+  page: CompanionRoute = 'preRegistration',
 ): Element[] {
   return [...doc.querySelectorAll('.v-card h2')]
     .filter(
       (h2) =>
         isLabel(ownText(h2), heading) &&
-        isLabel(
-          text(h2.querySelector('span.deep-orange--text')),
-          HOST_LABELS.early,
-        ),
+        (page === 'registration'
+          ? h2.childElementCount === 0
+          : isLabel(
+              text(h2.querySelector('span.deep-orange--text')),
+              HOST_LABELS.early,
+            )),
     )
     .map((h2) => h2.closest('.v-card') ?? drift());
+}
+
+/**
+ * Whether the regular registration page shows anything of its registered summary: the
+ * registered list's heading, a control of the add, change, and withdraw area or of the
+ * queue panel by its label, the area's light blue continue, or a second continue. There
+ * each add or change takes effect at once, so this is read on regular registration only,
+ * as a reason to read and act on nothing, and never to find a control.
+ */
+export function registeredSummary(doc: Document): boolean {
+  const headed = [...doc.querySelectorAll('.v-card h2')].some((h2) =>
+    isLabel(ownText(h2), HOST_LABELS.resultHeading),
+  );
+  const buttons = [...doc.querySelectorAll('button, .v-btn')];
+  return (
+    headed ||
+    buttons.some(
+      (button) =>
+        isLabel(text(button), HOST_LABELS.summaryControls) ||
+        button.matches('.light-blue.darken-3'),
+    ) ||
+    buttons.filter((button) =>
+      isLabel(text(button), HOST_LABELS.continueAnchor),
+    ).length > 1
+  );
 }
 
 function kindOf(scope: Element): 'lecture' | 'practice' | null {
@@ -385,10 +429,24 @@ function readDialog(doc: Document) {
   );
 }
 
-function readPage(doc: Document, planned: ReadonlySet<string>): PageReading {
+function readPage(
+  doc: Document,
+  planned: ReadonlySet<string>,
+  page: CompanionRoute,
+): PageReading {
+  if (page === 'registration' && registeredSummary(doc)) {
+    const term = pageTermSchema.nullable().safeParse(readTerm(doc));
+    return term.success
+      ? { reading: 'summary', term: term.data }
+      : { reading: 'drift' };
+  }
   const step = readStep(doc);
-  const addCards = cardsHeaded(doc, HOST_LABELS.addHeading);
-  const resultCards = cardsHeaded(doc, HOST_LABELS.resultHeading);
+  const addCards = cardsHeaded(doc, HOST_LABELS.addHeading, page);
+  // The regular page's registered list is its summary, read above, never a result card.
+  const resultCards =
+    page === 'preRegistration'
+      ? cardsHeaded(doc, HOST_LABELS.resultHeading, page)
+      : [];
   if (step === null && addCards.length === 0 && resultCards.length === 0) {
     return { reading: 'absent' };
   }
@@ -422,17 +480,19 @@ function readPage(doc: Document, planned: ReadonlySet<string>): PageReading {
 }
 
 /**
- * Read the page once. The planned subject ids bound which numbers may be kept. Any
- * failure is a drift, not only the ones the reader names: an error thrown out of here
- * would leave the observer's last healthy reading in place and end a fill run without a
- * stop, so a page KCP cannot read degrades instead.
+ * Read the page once, as the companion page named, pre registration unless another is
+ * named. The planned subject ids bound which numbers may be kept. Any failure is a drift,
+ * not only the ones the reader names: an error thrown out of here would leave the
+ * observer's last healthy reading in place and end a fill run without a stop, so a page
+ * KCP cannot read degrades instead.
  */
 export function readHostPage(
   doc: Document,
   planned: ReadonlySet<string>,
+  page: CompanionRoute = 'preRegistration',
 ): PageReading {
   try {
-    return readPage(doc, planned);
+    return readPage(doc, planned, page);
   } catch {
     return { reading: 'drift' };
   }
