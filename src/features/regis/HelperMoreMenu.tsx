@@ -311,7 +311,6 @@ export function HelperMoreMenu({
     setOpen(false);
     focusFirst([triggerRef.current]);
   };
-  const pre = model.route === 'preRegistration';
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -354,7 +353,7 @@ export function HelperMoreMenu({
             {/* The switch stays open on a press and sits above Add all, whose reason
                 line comes and goes with it, so nothing moves under the pointer and a
                 second press in the same place turns it back. */}
-            {pre && switchable ? (
+            {switchable ? (
               <Item
                 icon={<Check size={16} />}
                 label={t('regis.fill.switch')}
@@ -364,15 +363,13 @@ export function HelperMoreMenu({
                 }}
               />
             ) : null}
-            {pre ? (
-              <AddAllItem
-                model={model}
-                onDone={() => {
-                  setOpen(false);
-                }}
-                t={t}
-              />
-            ) : null}
+            <AddAllItem
+              model={model}
+              onDone={() => {
+                setOpen(false);
+              }}
+              t={t}
+            />
             <Item
               icon={<CalendarDays size={16} />}
               label={t('regis.openPlanner')}
@@ -381,7 +378,7 @@ export function HelperMoreMenu({
                 uiStore.getState().open();
               }}
             />
-            {pre && model.recheckable ? (
+            {model.recheckable ? (
               <Item
                 icon={<RefreshCw size={16} />}
                 label={t('regis.recheck')}

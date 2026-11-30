@@ -90,8 +90,13 @@ const SEM2B = planOf(
   '2026-11-10T00:00:00.000Z',
 );
 
-function renderOn(plans: Plan[], active: string, term: Term | null) {
-  window.location.hash = '#/pre_registration';
+function renderOn(
+  plans: Plan[],
+  active: string,
+  term: Term | null,
+  hash = '#/pre_registration',
+) {
+  window.location.hash = hash;
   act(() => {
     planStore.getState().hydrate(plans);
     planStore.getState().setActivePlan(active);
@@ -139,6 +144,7 @@ afterEach(() => {
       termWaitOver: false,
       termWaitDue: false,
       conditional: {},
+      registered: false,
     });
   });
   window.location.hash = '';
@@ -190,11 +196,14 @@ describe('the helper before the page term is read', () => {
     );
   });
 
-  it('says on regular registration that KCP does not read the page, not that it could not', () => {
+  it('says KCP does not read a regular registration page on a build it was not tested with', () => {
     window.location.hash = '#/registration';
     act(() => {
       planStore.getState().hydrate([SEM1]);
       planStore.getState().setActivePlan('sem1');
+      hostStore
+        .getState()
+        .record({ surrogate: false, build: 'untested' }, { reading: 'absent' });
     });
     render(<RegisHelper />);
     const card = screen.getByRole('region', { name: 'เช็กลิสต์' });
@@ -204,11 +213,39 @@ describe('the helper before the page term is read', () => {
       'ตารางของภาคการศึกษา 1/2569 KCP ไม่อ่านข้อมูลจากหน้านี้',
     );
     expect(label).not.toHaveTextContent('ยังอ่านภาคการศึกษาของหน้านี้ไม่ได้');
-    // No host check runs on this route, so Add for me names the page, not a check.
+    // No host check runs on this route, so Add for me names the untested build, never a
+    // check of it.
+    const add = within(card).getByRole('button', { name: 'เพิ่มให้' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toHaveAccessibleDescription('ยังใช้เพิ่มให้ไม่ได้');
+  });
+
+  it('waits for the regular registration page term as for pre registration', () => {
+    const card = renderOn([SEM1], 'sem1', null, '#/registration');
+    expect(card).toHaveTextContent('กำลังอ่านภาคการศึกษาจากหน้านี้');
+    expect(card).not.toHaveTextContent('01000001');
+  });
+
+  it('names the registered summary as the reason Add for me does not run', () => {
+    window.location.hash = '#/registration';
+    act(() => {
+      planStore.getState().hydrate([SEM1]);
+      planStore.getState().setActivePlan('sem1');
+      hostStore
+        .getState()
+        .record(
+          { surrogate: false, build: 'tested' },
+          { reading: 'summary', term: { year: '2569', semester: '1' } },
+        );
+    });
+    render(<RegisHelper />);
+    const card = screen.getByRole('region', { name: 'เช็กลิสต์' });
+    expect(card).toHaveTextContent('01000001');
+    expect(card.querySelector('[data-helper-plan-term]')).toBeNull();
     const add = within(card).getByRole('button', { name: 'เพิ่มให้' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription(
-      'เพิ่มให้ใช้ได้ในหน้าลงทะเบียนล่วงหน้า กรอกรหัสวิชาจากเช็กลิสต์',
+      'ลงทะเบียนแล้ว KCP จึงไม่เพิ่มให้ในหน้านี้ เพราะการเพิ่มหรือเปลี่ยนวิชาที่นี่มีผลทันที กรอกรหัสวิชาจากเช็กลิสต์',
     );
   });
 

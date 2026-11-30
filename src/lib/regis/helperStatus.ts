@@ -154,8 +154,9 @@ export function sentCount(statuses: Readonly<Record<string, HelperStatus>>) {
 }
 
 /**
- * Whether the card shows its one hand off line (owner answer B1, 2026-11-27): on the pre
- * registration page, the one page KCP reads, while the page can be read, no run adds, the
+ * Whether the card shows its one hand off line (owner answer B1, 2026-11-27): on a
+ * companion page KCP reads, pre registration or regular registration (ADR-0081), while the
+ * page can be read, no run adds, the
  * host's confirm dialog is not open, and the page lists every planned subject. The student
  * then checks the list and presses the host's own continue control; KCP never does. Once
  * the student has pressed it and the confirm dialog shows, the line would ask for a press
@@ -256,6 +257,7 @@ export function stillToAdd(
 /** Why add for me cannot run for a subject still to add, first reason first. */
 export type AddBlock =
   | 'otherPage'
+  | 'registered'
   | 'checking'
   | 'unavailable'
   | 'off'
@@ -270,11 +272,16 @@ export type AddBlock =
 
 export interface AddFacts {
   /**
-   * Whether the page is pre registration, the one page fill acts on. Every other page,
-   * regular registration included, never runs the host check, so it is read first and no
+   * Whether the page is one fill acts on, pre registration or regular registration
+   * (ADR-0081). Every other page never runs the host check, so it is read first and no
    * other reason, the host check's included, can stand in for it there.
    */
   onPage: boolean;
+  /**
+   * Whether the regular registration page shows its registered summary, where each add or
+   * change takes effect at once, so fill never acts there whatever else holds.
+   */
+  registered: boolean;
   /** Whether fill can act on this page: a tested build and a plan to follow. */
   available: boolean;
   /** Whether the host check is still reading a build KCP has not seen before. */
@@ -302,6 +309,7 @@ export interface AddFacts {
 
 export function addForMeBlock(facts: AddFacts): AddBlock | null {
   if (!facts.onPage) return 'otherPage';
+  if (facts.registered) return 'registered';
   if (!facts.available) return facts.checking ? 'checking' : 'unavailable';
   if (facts.off) return 'off';
   if (facts.preparing) return 'preparing';

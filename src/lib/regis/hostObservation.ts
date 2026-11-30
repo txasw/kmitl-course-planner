@@ -1,5 +1,5 @@
-// The projection the read only observer makes of the pre registration page (ADR-0077).
-// It holds course facts only: subject ids, section codes and their curriculum suffix,
+// The projection the read only observer makes of the pre registration page (ADR-0077),
+// and of the regular registration page before the first registration (ADR-0081). It holds course facts only: subject ids, section codes and their curriculum suffix,
 // lecture or practice, the card status, the credits, the stepper step, the page term,
 // and dialogs and toasts as a kind with a planned subject id. It has no free text field,
 // so a server message or the student's identity has no place to land. Every projection

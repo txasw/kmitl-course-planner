@@ -51,7 +51,7 @@ export type PlanSource = 'helper' | 'active';
 
 /**
  * The plan the helper shows: of the page term when the page term is known, none while a
- * reading of the pre registration page may still bring it, and never by changing the
+ * reading of a companion page may still bring it, and never by changing the
  * planner's active plan. The active source ignores the page.
  */
 export function useHelperPlanPick(
@@ -68,7 +68,7 @@ export function useHelperPlanPick(
   const helper = source === 'helper';
   const pageTerm = helper ? term : null;
   const termPending =
-    helper && route === 'preRegistration' && term === null && !off && !waitOver;
+    helper && route !== null && term === null && !off && !waitOver;
   const pickedPlanId = helper ? picked : null;
   const rememberedTerm = helper ? lastTerm : null;
   return useMemo(

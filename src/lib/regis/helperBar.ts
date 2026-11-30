@@ -13,14 +13,16 @@ import type { CompanionRoute } from '../routing/registrationRoute';
  */
 export type HelperBar = 'stale' | 'termMismatch' | 'kit';
 
-/** Whether the helper's page cannot be read now. Only pre registration is ever read. */
+/**
+ * Whether the helper's page cannot be read now. Both companion pages are read (ADR-0077,
+ * ADR-0081); every other page never is.
+ */
 export function pageStale(
   route: CompanionRoute | null,
   health: ObserverHealth,
 ): boolean {
   return (
-    route === 'preRegistration' &&
-    (health.status === 'degraded' || health.status === 'off')
+    route !== null && (health.status === 'degraded' || health.status === 'off')
   );
 }
 

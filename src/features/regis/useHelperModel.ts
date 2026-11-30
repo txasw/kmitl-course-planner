@@ -66,6 +66,11 @@ export interface HelperModel {
   current: ChecklistRow | null;
   /** Whether the page shows the choose subjects step, where add for me works. */
   inStep: boolean;
+  /**
+   * Whether the regular registration page shows its registered summary, where Add for me
+   * never runs (ADR-0081).
+   */
+  registered: boolean;
   observer: string;
   run: FillRun;
 }
@@ -77,6 +82,7 @@ export function useHelperModel(): HelperModel {
   const view = useCompanionView();
   const run = useStore(fillStore, (state) => state.run);
   const step = useStore(hostStore, (state) => state.page?.observation.step);
+  const registered = useStore(hostStore, (state) => state.registered);
   const confirmOpen = useStore(
     hostStore,
     (state) => state.page?.observation.dialog?.kind === 'confirmSubmit',
@@ -164,7 +170,7 @@ export function useHelperModel(): HelperModel {
     done: sent ? sentCount(statuses) : doneCount(statuses),
     total: rows.length,
     handOff: showsHandOff({
-      onPage: route === 'preRegistration',
+      onPage: route !== null,
       stale,
       sent,
       running: run.status === 'running',
@@ -174,6 +180,7 @@ export function useHelperModel(): HelperModel {
     confirmOpen,
     current: rows.find((row) => row.subjectId === currentId) ?? null,
     inStep: step === 2,
+    registered,
     observer: health.status,
     run,
   };

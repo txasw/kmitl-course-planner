@@ -14,6 +14,7 @@ import type { HelperModel } from './useHelperModel';
 
 const BLOCK_TEXT: Readonly<Record<AddBlock, TranslationKey>> = {
   otherPage: 'regis.addForMe.otherPage',
+  registered: 'regis.addForMe.registered',
   checking: 'regis.addForMe.checking',
   unavailable: 'regis.addForMe.unavailable',
   off: 'regis.addForMe.off',
@@ -50,7 +51,8 @@ function useBlock(
   const { plan, kit, run } = model;
   const busyId = run.status === 'running' ? run.subjectId : null;
   const block = addForMeBlock({
-    onPage: model.route === 'preRegistration',
+    onPage: model.route !== null,
+    registered: model.registered,
     available:
       plan !== null &&
       gate !== 'checking' &&
