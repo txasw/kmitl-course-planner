@@ -246,6 +246,7 @@ describe('the focus and the counts', () => {
 describe('addForMeBlock', () => {
   const ready: AddFacts = {
     onPage: true,
+    registered: false,
     available: true,
     checking: false,
     off: false,
@@ -266,6 +267,7 @@ describe('addForMeBlock', () => {
   it('names another page before any other reason, the host check included', () => {
     const blocked: AddFacts = {
       onPage: false,
+      registered: true,
       available: false,
       checking: true,
       off: true,
@@ -288,6 +290,27 @@ describe('addForMeBlock', () => {
         checking: true,
       }),
     ).toBe('otherPage');
+  });
+
+  it('names the registered summary before every reason but another page', () => {
+    const blocked: AddFacts = {
+      onPage: true,
+      registered: true,
+      available: false,
+      checking: true,
+      off: true,
+      preparing: true,
+      target: false,
+      kitStale: true,
+      stale: true,
+      termMismatch: true,
+      confirmOpen: true,
+      inStep: false,
+      busy: true,
+    };
+    expect(addForMeBlock(blocked)).toBe('registered');
+    expect(addForMeBlock({ ...ready, registered: true })).toBe('registered');
+    expect(addForMeBlock({ ...blocked, onPage: false })).toBe('otherPage');
   });
 
   it('reads the host check as checking only on the pre registration page', () => {

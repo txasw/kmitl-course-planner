@@ -445,10 +445,31 @@ describe('RegisHelper', () => {
     }
   });
 
-  it('opens at once on the registration page, which KCP does not read', () => {
-    hostStore.setState({ health: { status: 'waiting', strikes: 0 } });
+  it('waits for the first reading on the registration page too, which KCP reads', () => {
+    vi.useFakeTimers();
+    try {
+      hostStore.setState({ health: { status: 'waiting', strikes: 0 } });
+      renderPage('#/registration');
+      expect(screen.queryByRole('region', { name: 'เช็กลิสต์' })).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(FIRST_READING_MS);
+      });
+      expect(card()).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens at once on the registered summary, a first reading that waits', () => {
+    hostStore.setState({
+      health: { status: 'waiting', strikes: 0 },
+      registered: true,
+    });
     renderPage('#/registration');
     expect(card()).toBeInTheDocument();
+    act(() => {
+      hostStore.setState({ registered: false });
+    });
   });
 
   it('renders nothing off the helper pages', () => {

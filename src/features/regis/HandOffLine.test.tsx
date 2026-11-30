@@ -18,9 +18,9 @@ import { hostStore } from './host/hostStore';
 import { RegisHelper } from './RegisHelper';
 import { regisStore } from './regisStore';
 
-// The hand off line (owner answer B1): one line in the helper card once the pre
-// registration page lists every planned subject, which names the host's continue control
-// as text only and never takes focus.
+// The hand off line (owner answer B1): one line in the helper card once a companion page
+// lists every planned subject, which names the host's continue control as text only,
+// names the registration the page sends, and never takes focus.
 
 const COURSE = makeCourse({
   subjectId: '01476107',
@@ -90,7 +90,12 @@ afterEach(() => {
   fillStore.setState({ run: { status: 'idle' }, stop: false, shown: null });
   act(() => {
     uiStore.getState().close();
-    hostStore.setState({ health: INITIAL_HEALTH, page: null, term: null });
+    hostStore.setState({
+      health: INITIAL_HEALTH,
+      page: null,
+      term: null,
+      registered: false,
+    });
   });
   window.location.hash = '';
 });
@@ -135,8 +140,23 @@ describe('the hand off line', () => {
     expect(line()).toBeNull();
   });
 
-  it('stays hidden on the regular registration page, which KCP does not read', () => {
+  it('shows on the regular registration page, naming regular registration', () => {
     renderOn('#/registration', { list: [LISTED] });
+    expect(line()).toHaveTextContent(
+      'ครบทุกวิชาตามแผนแล้ว ตรวจรายการในหน้า แล้วกด ดำเนินการต่อ เอง ลงทะเบียนปกติส่งได้ครั้งเดียว',
+    );
+  });
+
+  it('stays hidden on the regular registration summary', () => {
+    renderOn('#/registration', { list: [LISTED] });
+    act(() => {
+      hostStore
+        .getState()
+        .record(
+          { surrogate: false, build: 'tested' },
+          { reading: 'summary', term: { year: '2569', semester: '1' } },
+        );
+    });
     expect(screen.getByRole('region', { name: 'เช็กลิสต์' })).toBeVisible();
     expect(line()).toBeNull();
   });

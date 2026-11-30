@@ -5,9 +5,9 @@
 // launcher, so the host page, its countdown and its form, reads first, and opens on the
 // student's press, and later visits there follow the student's own open or collapse
 // earlier in this document. The card stays out of the way while the planner overlay is
-// open. On the pre registration page the card waits for the observer's first reading, up
-// to half a second, so it never opens on a status it is about to change; on the
-// registration page, which KCP does not read, it opens at once. The live region is the
+// open. On both pages the card waits for the observer's first reading, up to half a
+// second, so it never opens on a status it is about to change; the registered summary of
+// regular registration counts as one (ADR-0081). The live region is the
 // only source of the helper's announcements; nothing is read out when the card opens on
 // its own. The helper's fixed layers follow the part of the page on screen
 // (HelperViewport), and on a phone it raises the toast region above the card or the
@@ -34,8 +34,13 @@ export const FIRST_READING_MS = 500;
 function useFirstReading(route: CompanionRoute | null, ready: boolean): void {
   useEffect(() => {
     if (route === null || ready) return undefined;
-    const read = () => hostStore.getState().health.status !== 'waiting';
-    if (route !== 'preRegistration' || read()) {
+    // The registered summary of regular registration waits as a page with no panel does,
+    // but it is a first reading all the same.
+    const read = () => {
+      const { health, registered } = hostStore.getState();
+      return health.status !== 'waiting' || registered;
+    };
+    if (read()) {
       markReady();
       return undefined;
     }

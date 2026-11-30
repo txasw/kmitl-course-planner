@@ -235,8 +235,9 @@ function ReadingCard({ model, t }: { model: HelperModel; t: Translate }) {
 }
 
 // The term of a plan the helper shows without having read the page's own term, so it is
-// never taken for the term of the page. On pre registration KCP tried to read the term and
-// could not; on regular registration it never reads the page, and the words say which.
+// never taken for the term of the page. KCP tried to read the term and could not, or it
+// reads nothing on the page, on a host build it was not tested with for that page or in a
+// staff session, and the words say which.
 function UnconfirmedTerm({ model, t }: { model: HelperModel; t: Translate }) {
   const { pick } = model;
   if (pick.kind !== 'plan' || pick.confirmed) return null;
@@ -250,7 +251,8 @@ function UnconfirmedTerm({ model, t }: { model: HelperModel; t: Translate }) {
       <span className="sr-only">
         {fillTemplate(
           t(
-            model.route === 'registration'
+            model.offReason === 'untestedBuild' ||
+              model.offReason === 'surrogate'
               ? 'regis.planTermNotRead'
               : 'regis.planTermUnread',
           ),
@@ -263,8 +265,15 @@ function UnconfirmedTerm({ model, t }: { model: HelperModel; t: Translate }) {
 
 // The one line that hands the submit to the student once the page lists every planned
 // subject (owner answer B1). It names the host's continue control by its label as text
-// only: it points at nothing on the page, highlights nothing, and takes no focus.
-function HandOffLine({ t }: { t: Translate }) {
+// only: it points at nothing on the page, highlights nothing, and takes no focus. It
+// names the registration the page sends, pre registration or regular registration.
+function HandOffLine({
+  route,
+  t,
+}: {
+  route: HelperModel['route'];
+  t: Translate;
+}) {
   return (
     <p
       data-helper-handoff
@@ -275,7 +284,13 @@ function HandOffLine({ t }: { t: Translate }) {
         aria-hidden
         className="mt-px shrink-0 text-success"
       />
-      <span className="min-w-0 flex-1">{t('regis.handOff')}</span>
+      <span className="min-w-0 flex-1">
+        {t(
+          route === 'registration'
+            ? 'regis.handOff.registration'
+            : 'regis.handOff',
+        )}
+      </span>
     </p>
   );
 }
@@ -445,7 +460,7 @@ export function HelperCard({ model }: { model: HelperModel }) {
               onPick={pick}
             />
           )}
-          {model.handOff ? <HandOffLine t={t} /> : null}
+          {model.handOff ? <HandOffLine route={model.route} t={t} /> : null}
         </>
       )}
     </section>

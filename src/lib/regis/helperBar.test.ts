@@ -8,14 +8,16 @@ import {
 import { INITIAL_HEALTH } from './observerHealth';
 
 describe('pageStale', () => {
-  it('reads only pre registration as stale, while degraded or off', () => {
+  it('reads both companion pages as stale while degraded or off, and no other page', () => {
     const degraded = { status: 'degraded', strikes: 1 } as const;
     const off = { status: 'off', reason: 'drift' } as const;
     expect(pageStale('preRegistration', degraded)).toBe(true);
     expect(pageStale('preRegistration', off)).toBe(true);
     expect(pageStale('preRegistration', INITIAL_HEALTH)).toBe(false);
     expect(pageStale('preRegistration', { status: 'healthy' })).toBe(false);
-    expect(pageStale('registration', off)).toBe(false);
+    expect(pageStale('registration', off)).toBe(true);
+    expect(pageStale('registration', degraded)).toBe(true);
+    expect(pageStale('registration', INITIAL_HEALTH)).toBe(false);
     expect(pageStale(null, degraded)).toBe(false);
   });
 });
