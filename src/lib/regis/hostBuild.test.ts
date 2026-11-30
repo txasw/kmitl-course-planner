@@ -25,6 +25,7 @@ describe('fillGate', () => {
       'app.a1e43722.js',
       'app.ba450963.js',
       'app.2ef67281.js',
+      'app.007fff85.js',
     ]) {
       expect(fillGate([VENDORS, app], [], null), app).toBe('ok');
     }

@@ -45,6 +45,12 @@
  * moved and the tuition and report entries put under new staff headings, and its scoped
  * style id changed with it. No method, handler, or write endpoint of the drawer changed.
  *
+ * app.007fff85, served beside the same vendor bundle with a last modified time of
+ * 2026-11-27 at 13:31 GMT and saved on 2026-11-30, was fingerprinted with
+ * scripts/host-fingerprint.mjs: it matches the recorded app.a1e43722 part for part, the
+ * setup and the labels included, so it joins that entry of fingerprint/recorded.ts and
+ * this list, and the fast path covers it with no host check request.
+ *
  * Beside this list, the host check (ADR-0079) treats as tested a build whose vendor script
  * is one of these and whose app script reads, part by part, as one of these builds, by the
  * fingerprints in fingerprint/recorded.ts. This list stays the fast path, which sends
@@ -56,6 +62,7 @@ export const TESTED_BUILDS: readonly (readonly [string, string])[] = [
   ['app.a1e43722.js', 'chunk-vendors.7ab4925e.js'],
   ['app.ba450963.js', 'chunk-vendors.7ab4925e.js'],
   ['app.2ef67281.js', 'chunk-vendors.7ab4925e.js'],
+  ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'],
 ];
 
 /** Host labels in Thai and English, matched by exact equality after trimming. */
