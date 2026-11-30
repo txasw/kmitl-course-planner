@@ -8,7 +8,11 @@
 // named "Continuous ...". The Thai label of the flow chart's enter button is left out: it
 // shows only before the add card exists. The retry button of the registration periods,
 // which app.a1e43722 shows above the panel when its period check fails, is listed though
-// no resolver can reach it, so the list stays the whole set the script prints.
+// no resolver can reach it, so the list stays the whole set the script prints. The regular
+// registration page (ADR-0081) adds the openers, the continue, and the confirm of its add,
+// change, and withdraw area, the cancel of its queue panel, and the waive label of that
+// panel, which the host dictionary holds though app.007fff85 renders it nowhere. Every one
+// but the area's Add, which shares the local add label, is listed.
 
 const DENIED: ReadonlySet<string> = new Set([
   'Academic Calendar',
@@ -31,6 +35,7 @@ const DENIED: ReadonlySet<string> = new Set([
   'Try again',
   'View Add / Change / Withdraw Transactions',
   'View Retrospective List',
+  'Waive',
   'Withdraw',
   'กลับไปดูข้อมูล',
   'ดำเนินการต่อ',
@@ -49,6 +54,7 @@ const DENIED: ReadonlySet<string> = new Set([
   'ลงทะเบียน',
   'ลองอีกครั้ง',
   'ส่ง',
+  'สละสิทธิ์',
   'หลักสูตรหน้าเว็บ KRESO',
   'หลักสูตรหน้าเว็บ OAQ',
   'เปลี่ยน',

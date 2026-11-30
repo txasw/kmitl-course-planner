@@ -37,6 +37,33 @@ describe('isDeniedLabel', () => {
     expect(isDeniedLabel(`  ${label} `)).toBe(true);
   });
 
+  it.each([
+    'เปลี่ยน',
+    'Change',
+    'ถอน',
+    'Withdraw',
+    'ดำเนินการต่อ',
+    'Continuous',
+    'ยืนยัน',
+    'Confirm',
+    'ยกเลิก',
+    'Cancel',
+    'ย้อนกลับ',
+    'ยกเลิกคิว',
+    'Cancel the queue',
+    'สละสิทธิ์',
+    'Waive',
+    'ดูประวัติการลงทะเบียน / เพิ่ม / เปลี่ยน / ถอน',
+    'View Add / Change / Withdraw Transactions',
+    'ดูรายการแถวคอยย้อนหลัง',
+    'View Retrospective List',
+  ])(
+    'refuses %s of the regular registration summary and queue panel',
+    (label) => {
+      expect(isDeniedLabel(label)).toBe(true);
+    },
+  );
+
   it('leaves out the two labels a handle checks positively', () => {
     for (const label of ['เพิ่ม', 'Add', 'รับทราบ', 'Acknowledged']) {
       expect(isDeniedLabel(label)).toBe(false);
