@@ -6,7 +6,9 @@
 // read as the contract says is degraded, and the observation is dropped whole; three
 // degraded readings in a row turn the observer off. While it is degraded or off each
 // subject keeps the last status the page showed in this visit, marked stale, and a page
-// never read in this visit shows every subject as still to add.
+// never read in this visit shows every subject as still to add. The registered summary of
+// the regular registration page (ADR-0081) is a page KCP reads nothing from, so it waits
+// as a page with no panel does, and is never a drift.
 
 import type { BuildTrust } from './hostBuild';
 
@@ -19,7 +21,7 @@ export type ObserverHealth =
   | { status: 'off'; reason: OffReason };
 
 /** What one reading of the page found. */
-export type Reading = 'ok' | 'absent' | 'drift';
+export type Reading = 'ok' | 'summary' | 'absent' | 'drift';
 
 export interface Gate {
   surrogate: boolean;
@@ -67,7 +69,7 @@ export function nextHealth(
     return { status: 'waiting', strikes: strikesOf(current) };
   }
   if (reading === 'ok') return { status: 'healthy' };
-  if (reading === 'absent') {
+  if (reading === 'absent' || reading === 'summary') {
     return { status: 'waiting', strikes: strikesOf(current) };
   }
   const strikes = strikesOf(current) + 1;

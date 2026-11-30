@@ -14,6 +14,12 @@ const curriculum = z.string().min(1).max(60).nullable();
 const credit = z.number().int().min(0).max(99).nullable();
 
 const listRowSchema = z.strictObject({ subjectId, section, kind, curriculum });
+
+/** The term the panel header shows: the year and the semester, nothing else of it. */
+export const pageTermSchema = z.strictObject({
+  year: z.string().regex(/^\d{4}$/),
+  semester: z.enum(['1', '2', '3']),
+});
 const selectionSchema = z.strictObject({ section, curriculum });
 
 const CARD_STATUSES = [
@@ -65,12 +71,7 @@ const resultSchema = z.strictObject({
 
 export const hostObservationSchema = z.strictObject({
   step: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
-  term: z
-    .strictObject({
-      year: z.string().regex(/^\d{4}$/),
-      semester: z.enum(['1', '2', '3']),
-    })
-    .nullable(),
+  term: pageTermSchema.nullable(),
   card: cardSchema.nullable(),
   /** The host list on the choose subjects step, or null on any other step. */
   list: z.array(listRowSchema).max(40).nullable(),

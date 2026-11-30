@@ -2,7 +2,9 @@
 // memory only: its health, the latest healthy observation, and the prerequisite ids the
 // grade not announced dialog named for each planned subject. The conditional ids outlive
 // the dialog and the subject reaching the list until the page reloads, since only the
-// dialog says so. Nothing here is stored, logged, or sent.
+// dialog says so. On regular registration it also holds whether the page last showed its
+// registered summary (ADR-0081), where Add for me never runs. Nothing here is stored,
+// logged, or sent.
 
 import { createStore } from 'zustand/vanilla';
 import type { ObservedPage } from '@/lib/regis/observedRow';
@@ -44,6 +46,11 @@ export interface HostState {
    */
   termWaitDue: boolean;
   conditional: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Whether the latest reading found the regular registration summary, where each add or
+   * change takes effect at once, so Add for me says why it does not run there.
+   */
+  registered: boolean;
   /** How many times the student asked for the page to be read again. */
   checks: number;
   record: (gate: Gate, reading: PageReading) => void;
@@ -76,25 +83,29 @@ export const hostStore = createStore<HostState>()((set, get) => ({
   termWaitOver: false,
   termWaitDue: false,
   conditional: {},
+  registered: false,
   checks: 0,
   recheck: () => {
     set({ checks: get().checks + 1, health: recheckHealth(get().health) });
   },
   record: (gate, reading) => {
     const health = nextHealth(get().health, gate, reading.reading);
+    const seen =
+      reading.reading === 'ok'
+        ? reading.observation.term
+        : reading.reading === 'summary'
+          ? reading.term
+          : undefined;
     // A surrogate session is not the student's own registration, so its term is dropped.
-    const term = gate.surrogate
-      ? null
-      : reading.reading === 'ok'
-        ? (reading.observation.term ?? get().term)
-        : get().term;
+    const term = gate.surrogate ? null : (seen ?? get().term);
     const lastTerm = term ?? get().lastTerm;
+    const registered = !gate.surrogate && reading.reading === 'summary';
     // A panel with no term in the header once the usual wait passed: the term is not coming.
-    if (get().termWaitDue && reading.reading === 'ok' && term === null) {
+    if (get().termWaitDue && seen !== undefined && term === null) {
       get().endTermWait();
     }
     if (health.status !== 'healthy' || reading.reading !== 'ok') {
-      set({ health, term, lastTerm, page: null });
+      set({ health, term, lastTerm, registered, page: null });
       return;
     }
     const { observation } = reading;
@@ -111,6 +122,7 @@ export const hostStore = createStore<HostState>()((set, get) => ({
       term,
       lastTerm,
       conditional,
+      registered,
       page: { observation, conditional },
     });
   },
@@ -118,12 +130,15 @@ export const hostStore = createStore<HostState>()((set, get) => ({
     const { health } = get();
     set({
       page: null,
+      registered: false,
       health: health.status === 'off' ? health : INITIAL_HEALTH,
     });
   },
   dueTermWait: () => {
     set({ termWaitDue: true });
-    if (get().page !== null && get().term === null) get().endTermWait();
+    if ((get().page !== null || get().registered) && get().term === null) {
+      get().endTermWait();
+    }
   },
   endTermWait: () => {
     if (!get().termWaitOver) set({ termWaitOver: true });

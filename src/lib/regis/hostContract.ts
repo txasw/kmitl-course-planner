@@ -1,5 +1,5 @@
-// What the read only observer expects of the host's pre registration page (ADR-0077), in
-// one place: the host builds KCP was tested against, the structural anchors and the fixed
+// What the read only observer expects of the host's pre registration page (ADR-0077) and
+// of its regular registration page (ADR-0081), in one place: the host builds KCP was tested against, the structural anchors and the fixed
 // labels the host prints from its own dictionaries in both of its languages, the row
 // colours, and the grammar of the few texts the observer reads. A label here is the host's
 // own interface text, never a server message, so matching it reveals nothing about the
@@ -103,9 +103,18 @@ export const HOST_LABELS = {
     'มีวิชาที่เกรดยังไม่ออก',
     'There are subjects whose grades have not yet been released',
   ],
+  /**
+   * The titles of a dialog that leads to a registration write: the confirm dialog of pre
+   * registration and of regular registration, and that of the add, change, and withdraw
+   * area of the regular registration summary.
+   */
   confirmDialog: [
     'การลงทะเบียนล่วงหน้าสามารถลงได้ครั้งเดียว',
     'Pre-registration may only be completed once.',
+    'การลงทะเบียนปกติสามารถลงได้ครั้งเดียว',
+    'Regular registration may only be completed once.',
+    'ยืนยันการทำรายการ',
+    'Confirmation',
   ],
   timeSlotDialog: ['รหัสวิชา:', 'Subject ID:'],
   toastPrefix: [
@@ -132,6 +141,23 @@ export const HOST_LABELS = {
   creditRange: ['หน่วยกิตที่ลงได้', 'Credits available to the student'],
   creditTotal: ['หน่วยกิตรวมวิชาที่เลือกทั้งหมด', 'All registered credits'],
   term: ['ภาคการศึกษาที่', 'Semester'],
+  /**
+   * The controls of the regular registration summary, read only to tell that the summary
+   * shows, never pressed: the change and withdraw openers, the area's continue in English,
+   * the queue cancel, and the transactions button. The area's Thai continue shares the
+   * add card's label, so the summary is told by a second one instead.
+   */
+  summaryControls: [
+    'เปลี่ยน',
+    'Change',
+    'ถอน',
+    'Withdraw',
+    'Continuous',
+    'ยกเลิกคิว',
+    'Cancel the queue',
+    'ดูประวัติการลงทะเบียน / เพิ่ม / เปลี่ยน / ถอน',
+    'View Add / Change / Withdraw Transactions',
+  ],
   /**
    * The button after the local add block, read only as an anchor of the add button's place
    * and never pressed: the denylist refuses it to every handle.
