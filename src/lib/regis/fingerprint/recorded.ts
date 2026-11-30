@@ -6,8 +6,10 @@
 // and its labels, so it starts the second entry. The redeploy of 2026-11-26 09:38 GMT
 // regrouped the menu data of the App's drawer, whose menu value the setup reads as one
 // word since fingerprint version 4 (shell.ts, drawerMenu.ts; version 5 holds it to the
-// drawer's own vocabulary), so it too reads the same as the build before it. A
-// new build is added here only after a review, with the script's output for it.
+// drawer's own vocabulary), so it too reads the same as the build before it. The
+// build last modified 2026-11-27 13:31 GMT reads the same as that entry in every part,
+// so it joins it. A new build is added here only after a review, with the script's
+// output for it.
 
 import type { RecordedBuild } from './fingerprint.ts';
 
@@ -44,7 +46,12 @@ export const RECORDED_BUILDS: readonly RecordedBuild[] = [
     },
   },
   {
-    builds: ['app.a1e43722.js', 'app.ba450963.js', 'app.2ef67281.js'],
+    builds: [
+      'app.a1e43722.js',
+      'app.ba450963.js',
+      'app.2ef67281.js',
+      'app.007fff85.js',
+    ],
     parts: {
       route: '976dfe4336a2eaa35f1494fa73742549c590e1c9dc834efadbb22d080d53a7b5',
       header:
