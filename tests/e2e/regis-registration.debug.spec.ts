@@ -30,7 +30,7 @@ const PRE_REGISTRATION_URL = `${REGIS_ORIGIN}/replica/pre_registration`;
 const SUBJECTS = ['90000001', '90000003'] as const;
 const UNAVAILABLE = 'ยังใช้เพิ่มให้ไม่ได้';
 const REGISTERED =
-  'ลงทะเบียนแล้ว KCP จึงไม่เพิ่มให้ในหน้านี้ เพราะการเพิ่มหรือเปลี่ยนวิชาที่นี่มีผลทันที กรอกรหัสวิชาจากเช็กลิสต์';
+  'ลงทะเบียนแล้ว KCP จึงไม่เพิ่มให้ในหน้านี้ เพราะการเพิ่มหรือเปลี่ยนวิชาที่นี่มีผลทันที ตรวจรายวิชาที่ลงทะเบียนแล้วในรายการของหน้าเว็บ';
 const NOT_READ = 'KCP ไม่อ่านข้อมูลจากหน้านี้';
 const STATES: readonly RegistrationState[] = [
   'REGIS',
