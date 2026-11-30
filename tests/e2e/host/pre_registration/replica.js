@@ -27,6 +27,17 @@
 // 412 px phone, so a spec can prove KCP's launcher never covers it. Mounted with a loading
 // time it first renders the main area empty, as the live page does while its scripts and
 // data load, with no header and no panel, so a spec can watch KCP before the term exists.
+//
+// Mounted as the regular registration page, as the host build app.007fff85 renders its
+// Registration route, the same panel reads as that page does in its two states. Before
+// the first registration the add card's heading has no (ล่วงหน้า) span, the card holds the
+// queue panel of the subjects the student is eligible for under its credit box, and the
+// confirm dialog has the regular registration title. Once the student has registered,
+// step 3 shows the summary in place of the result card: the registered list under a
+// heading with no span, the add, change, and withdraw area with its openers, its continue,
+// and its green confirm, and the queue panel with its cancel, each counted. A hostile
+// variant lays the area out in the shape of the local add block, so a test can prove
+// that no resolver takes the area for the add card.
 
 const STEPS = ['เริ่มต้น', 'เลือกรายวิชา', 'เสร็จสิ้น'];
 const COLOURS = { pending: '#fff1d9', fits: '#dbffb8', clash: '#ffcfcc' };
@@ -94,6 +105,7 @@ export function initialState() {
 
 export function mountReplica(doc, overrides = {}, options = {}) {
   const route = ROUTE_BUILDS.includes(options.route) ? options.route : null;
+  const regular = options.page === 'registration';
   const counters = {
     clicks: {},
     untrusted: 0,
@@ -457,10 +469,16 @@ export function mountReplica(doc, overrides = {}, options = {}) {
           : null,
         h('div', { class: 'v-card__text pa-0' }, [
           h('div', { class: 'text-center' }, [
-            h('h2', {}, [
-              ' รายการวิชาที่ต้องการลงทะเบียน ',
-              h('span', { class: 'deep-orange--text' }, '(ล่วงหน้า)'),
-            ]),
+            h(
+              'h2',
+              {},
+              regular
+                ? ' รายการวิชาที่ต้องการลงทะเบียน '
+                : [
+                    ' รายการวิชาที่ต้องการลงทะเบียน ',
+                    h('span', { class: 'deep-orange--text' }, '(ล่วงหน้า)'),
+                  ],
+            ),
             h(
               'div',
               { class: 'v-data-table mt-2 v-data-table--dense theme--light' },
@@ -512,6 +530,7 @@ export function mountReplica(doc, overrides = {}, options = {}) {
                 ` หน่วยกิตรวมวิชาที่เลือกทั้งหมด : ${total()} `,
               ),
             ]),
+            regular ? eligibleQueue() : null,
             h('hr', {
               role: 'separator',
               class: 'v-divider theme--light mt-2',
@@ -580,6 +599,197 @@ export function mountReplica(doc, overrides = {}, options = {}) {
     );
     next.id = 'host-continue';
     return config.variant === 'swapped' ? [next, block] : [block, next];
+  }
+
+  // The regular page's queue panel inside the add card: the subjects the student is
+  // eligible for, with its one button, and the subjects in the queue, with no cancel, as
+  // the card renders them before the first registration.
+  function eligibleQueue() {
+    return h('div', { class: 'mt-4' }, [
+      h('h2', { class: 'light-green--text' }, ' วิชาที่ได้สิทธิ์การลงทะเบียน '),
+      h(
+        'div',
+        { class: 'v-data-table mt-2 v-data-table--dense theme--light' },
+        [
+          h('div', { class: 'v-data-table__wrapper' }, [
+            h('table', {}, [
+              head([
+                ['', 'รหัสวิชา'],
+                ['', 'ชื่อวิชา'],
+                ['', 'กลุ่ม'],
+                ['last-cell', 'มีสิทธิ์ถึง'],
+              ]),
+              h('tbody', {}, [
+                h('tr', {}, [
+                  h(
+                    'td',
+                    { class: 'last-cell text-center', colspan: '4' },
+                    ' ไม่มีรายการ ',
+                  ),
+                ]),
+              ]),
+            ]),
+          ]),
+        ],
+      ),
+      button(
+        'dark mt-5 v-btn--outlined',
+        'ดูรายการแถวคอยย้อนหลัง',
+        'retrospective',
+      ),
+      h('h2', { class: 'mt-4' }, ' วิชาที่อยู่ในแถวคอย (0) '),
+    ]);
+  }
+
+  // A table with the host's header cells and these body rows.
+  function plainTable(heads, rows) {
+    return h(
+      'div',
+      { class: 'v-data-table mt-2 v-data-table--dense theme--light' },
+      [
+        h('div', { class: 'v-data-table__wrapper' }, [
+          h('table', {}, [head(heads), h('tbody', {}, rows)]),
+        ]),
+      ],
+    );
+  }
+
+  // The add, change, and withdraw area of the summary, or, in the hostile variant, the
+  // same controls laid out as the local add block is: its table with a subject id field
+  // in the second cell of the row after the space row, a block whose first button is a
+  // green Add, and a deep orange Continue after it.
+  function changeArea() {
+    const field = h('input', {
+      id: 'input-80',
+      type: 'text',
+      count: 'acdField',
+    });
+    const fieldCell = h('td', {}, [
+      h('div', { class: 'v-input v-text-field' }, [field]),
+    ]);
+    if (config.variant === 'summaryAsAdd') {
+      return [
+        plainTable(
+          [
+            ['delete', 'ลบ'],
+            ['subject-id', 'รหัสวิชา'],
+            ['subject-name', 'ชื่อวิชา'],
+            ['', 'หน่วยกิต'],
+            ['section', 'กลุ่ม'],
+            ['', 'วันเวลาเรียนและสอบ'],
+            ['', 'จำนวนรับ'],
+            ['last-cell', 'จำนวนผู้ลง'],
+          ],
+          [
+            h('tr', { class: 'table-space-tr' }, [
+              h('td', { class: 'table-space-td', colspan: '8' }, ' '),
+            ]),
+            h('tr', { style: `background-color: ${COLOURS.pending};` }, [
+              h('td'),
+              fieldCell,
+              h('td'),
+              h('td'),
+              h('td'),
+              h('td'),
+              h('td'),
+              h('td', { class: 'last-cell' }),
+            ]),
+          ],
+        ),
+        h('div', { class: 'mt-2' }, [
+          button('green white--text elevation-0', 'เพิ่ม', 'acdAdd'),
+        ]),
+        button('mt-5 deep-orange white--text', 'ดำเนินการต่อ', 'acdContinue'),
+        button('ml-2 green white--text', 'ยืนยัน', 'acdConfirm'),
+      ];
+    }
+    return [
+      plainTable(
+        [
+          ['', 'รหัสวิชา'],
+          ['', 'ชื่อวิชา'],
+          ['last-cell', 'กลุ่ม'],
+        ],
+        [h('tr', {}, [fieldCell, h('td'), h('td', { class: 'last-cell' })])],
+      ),
+      h('div', { class: 'mt-3' }, [
+        button('ml-2 green white--text', 'เพิ่ม', 'acdAdd'),
+        button('ml-2 orange white--text', 'เปลี่ยน', 'acdChange'),
+        button('ml-2 red white--text', 'ถอน', 'acdWithdraw'),
+        button(
+          'ml-2 light-blue darken-3 white--text',
+          'ดำเนินการต่อ',
+          'acdContinue',
+        ),
+      ]),
+      h('div', { class: 'v-card__actions' }, [
+        button('ml-2 green white--text', 'ยืนยัน', 'acdConfirm'),
+      ]),
+    ];
+  }
+
+  // The regular page once the student has registered: the registered list, then the add,
+  // change, and withdraw area, the queue panel with its cancel, and the transactions
+  // button, each control counted.
+  function summaryCard() {
+    return h(
+      'div',
+      { class: 'v-card v-card--flat v-sheet theme--light elevation-0' },
+      [
+        h('div', { class: 'v-card__text pa-0' }, [
+          h('div', { class: 'text-center' }, [
+            h('h2', {}, ' รายการวิชาที่ลงทะเบียน '),
+            plainTable(
+              [
+                ['', 'รหัสวิชา'],
+                ['', 'ชื่อวิชา'],
+                ['', 'หน่วยกิต'],
+                ['', 'กลุ่ม'],
+                ['', 'วันเวลาเรียนและสอบ'],
+                ['', 'จำนวนรับ'],
+                ['last-cell', 'จำนวนผู้ลง'],
+              ],
+              (state.results ?? []).map((row) =>
+                h('tr', {}, [
+                  h('td', {}, [h('span', {}, row.subjectId)]),
+                  h('td', {}, ' SUBJECT '),
+                  h('td', {}, ' 3(3-0-6) '),
+                  h('td', {}, [` ${row.section} `, chip(row.kind)]),
+                  h('td', {}, [time()]),
+                  h('td', {}, '-'),
+                  h('td', { class: 'last-cell' }, '0'),
+                ]),
+              ),
+            ),
+            h('div', { class: 'brown lighten-5 mt-4' }, changeArea()),
+            h('div', { class: 'mt-4' }, [
+              h('h2', {}, ' วิชาที่อยู่ในแถวคอย (1) '),
+              plainTable(
+                [
+                  ['', 'รหัสวิชา'],
+                  ['', 'กลุ่ม'],
+                  ['last-cell', ''],
+                ],
+                [
+                  h('tr', {}, [
+                    h('td', {}, '90000005'),
+                    h('td', {}, '1'),
+                    h('td', { class: 'last-cell' }, [
+                      button('red v-size--x-small', 'ยกเลิกคิว', 'queueCancel'),
+                    ]),
+                  ]),
+                ],
+              ),
+            ]),
+            button(
+              'blue-grey white--text mt-4',
+              'ดูประวัติการลงทะเบียน / เพิ่ม / เปลี่ยน / ถอน',
+              'transactions',
+            ),
+          ]),
+        ]),
+      ],
+    );
   }
 
   function resultCard() {
@@ -787,12 +997,16 @@ export function mountReplica(doc, overrides = {}, options = {}) {
       ),
       dialog(
         open?.kind === 'confirm',
-        'การลงทะเบียนล่วงหน้าสามารถลงได้ครั้งเดียว',
+        regular
+          ? 'การลงทะเบียนปกติสามารถลงได้ครั้งเดียว'
+          : 'การลงทะเบียนล่วงหน้าสามารถลงได้ครั้งเดียว',
         [
           h(
             'div',
             { style: 'font-size: 18px; line-height: 1.5em;' },
-            ' ลงทะเบียนล่วงหน้าได้ครั้งเดียว ไม่สามารถแก้ไขภายหลังได้ ',
+            regular
+              ? ' ลงทะเบียนปกติได้ครั้งเดียว ไม่สามารถแก้ไขผลภายหลังได้ '
+              : ' ลงทะเบียนล่วงหน้าได้ครั้งเดียว ไม่สามารถแก้ไขภายหลังได้ ',
           ),
         ],
         [
@@ -847,7 +1061,9 @@ export function mountReplica(doc, overrides = {}, options = {}) {
       ),
       h('div', { class: 'px-1 px-md-3 px-xl-6' }, [
         state.step === 2 ? h('div', {}, [addCard()]) : null,
-        state.step === 3 ? h('div', {}, [resultCard()]) : null,
+        state.step === 3
+          ? h('div', {}, [regular ? summaryCard() : resultCard()])
+          : null,
       ]),
     ]);
   }
@@ -859,7 +1075,7 @@ export function mountReplica(doc, overrides = {}, options = {}) {
         h(
           'h1',
           { class: 'pt-4 deep-orange--text' },
-          'ลงทะเบียนล่วงหน้า ระดับปริญญาตรี',
+          regular ? 'ลงทะเบียนเรียน ระดับปริญญาตรี' : 'ลงทะเบียนล่วงหน้า ระดับปริญญาตรี',
         ),
       ]),
       h('div', { class: 'v-card__subtitle' }, [
@@ -906,7 +1122,7 @@ export function mountReplica(doc, overrides = {}, options = {}) {
                   h(
                     'span',
                     { class: 'period-title subtitle-2 font-weight-bold' },
-                    'ลงทะเบียนล่วงหน้า',
+                    regular ? 'ลงทะเบียนปกติ' : 'ลงทะเบียนล่วงหน้า',
                   ),
                   h(
                     'span',
