@@ -14,12 +14,19 @@ import { addCard, resolveAcknowledge, resolveAdd } from './hostControls';
 // change, and withdraw area and the queue panel, resolves no card at all. This guards the
 // layers below as well: with the anchor stubbed to resolve to any card or area of the
 // summary, no resolver returns a control of the area or of the queue panel on either
-// page. The local add resolver needs the subject id field in the card's add row and the
-// button after its block to read Continue, so it refuses the area's Add even when the
-// area's confirm is coloured as the continue button is, and never takes the area's green
-// confirm for the local add. The denylist refuses every label of those controls but Add.
+// page. On regular registration the summary check is stubbed off too, since it would
+// refuse every card of the summary before the anchor is read, and each loop asserts that
+// the stubbed anchor is the card the resolvers read. The local add resolver needs the
+// subject id field in the card's add row and the button after its block to read
+// Continue, so it refuses the area's Add even when the area's confirm is coloured as the
+// continue button is, refuses a card of the add block shape with no field, and never
+// takes the area's green confirm for the local add. The denylist refuses every label of
+// those controls but Add.
 
-const stub = vi.hoisted(() => ({ card: null as Element | null }));
+const stub = vi.hoisted(() => ({
+  card: null as Element | null,
+  summary: null as boolean | null,
+}));
 
 vi.mock('../host/hostDom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../host/hostDom')>();
@@ -31,6 +38,8 @@ vi.mock('../host/hostDom', async (importOriginal) => {
       page?: 'preRegistration' | 'registration',
     ) =>
       stub.card === null ? actual.cardsHeaded(doc, heading, page) : [stub.card],
+    registeredSummary: (doc: Document) =>
+      stub.summary ?? actual.registeredSummary(doc),
   };
 });
 
@@ -61,6 +70,7 @@ function mount(
 afterEach(() => {
   expect(replica?.interactions() ?? 0).toBe(0);
   stub.card = null;
+  stub.summary = null;
   document.body.replaceChildren();
   replica = null;
 });
@@ -87,6 +97,37 @@ describe('the resolvers on the regular registration page', () => {
       expect(addCard(document)).toBeNull();
       expect(resolveAdd(document)).toBeNull();
       expect(resolveAcknowledge(document)).toBeNull();
+    },
+  );
+
+  it.each(PAGES)(
+    'resolves the local add once the anchor is stubbed on %s, so the stub reaches the resolver',
+    (page) => {
+      mount('REGIS');
+      const card = document.querySelector('.v-card--flat');
+      stub.card = card;
+      expect(addCard(document, page)).toBe(card);
+      expect(
+        resolveAdd(document, page)?.element.getAttribute('data-count'),
+      ).toBe('add');
+    },
+  );
+
+  it.each(PAGES)(
+    'refuses the local add of a card with no subject id field in its add row on %s',
+    (page) => {
+      mount('REGIS');
+      const card = document.querySelector('.v-card--flat');
+      stub.card = card;
+      // Every other check of the local add holds: the table, the block with the green
+      // Add, and the deep orange Continue after it.
+      card?.querySelector('[data-count="subjectField"]')?.remove();
+      expect(addCard(document, page)).toBe(card);
+      expect(
+        card?.querySelector('.v-data-table')?.nextElementSibling
+          ?.nextElementSibling,
+      ).toHaveTextContent('ดำเนินการต่อ');
+      expect(resolveAdd(document, page)).toBeNull();
     },
   );
 
@@ -134,8 +175,10 @@ describe('the resolvers on the regular registration page', () => {
       mount('SUMMARY_REGIS', variant);
       const forbidden = commitControls();
       expect(forbidden).toHaveLength(COMMIT_CONTROLS.length);
+      stub.summary = false;
       for (const anchor of anchors()) {
         stub.card = anchor;
+        expect(addCard(document, page)).toBe(anchor);
         const add = resolveAdd(document, page);
         const acknowledge = resolveAcknowledge(document, page);
         expect(forbidden).not.toContain(add?.element);
@@ -150,8 +193,10 @@ describe('the resolvers on the regular registration page', () => {
       mount('SUMMARY_REGIS');
       const confirm = document.querySelector('[data-count="acdConfirm"]');
       expect(confirm).toHaveClass('green');
+      stub.summary = false;
       for (const anchor of anchors()) {
         stub.card = anchor;
+        expect(addCard(document, page)).toBe(anchor);
         expect(resolveAdd(document, page)?.element).not.toBe(confirm);
       }
     },
