@@ -29,6 +29,7 @@ import { STOP_ID } from '../helperStore';
 import { buildCheckStore } from '../host/buildCheckStore';
 import { readScriptNames } from '../host/hostDom';
 import { regisStore } from '../regisStore';
+import { useCompanionRoute } from '../useCompanion';
 import type { FillStep } from './fillEngine';
 import {
   fillStore,
@@ -122,13 +123,14 @@ export function useShowCondition(subjectId: string | null): void {
 }
 
 /**
- * Whether this host build allows fill: tested by name or by the host check, and with no
- * refusal latched for it.
+ * Whether this host build allows fill on the page on screen: tested for that page, by
+ * name or, on pre registration, by the host check, and with no refusal latched for it.
  */
 export function useFillBuildGate(): StopReason | 'ok' {
   const latched = useStore(regisStore, (state) => state.fill.latched);
   const check = useStore(buildCheckStore, (state) => state.check);
-  return fillGate(readScriptNames(document), latched, check);
+  const route = useCompanionRoute();
+  return fillGate(readScriptNames(document), latched, check, route);
 }
 
 /** Whether fill can act here: switched on and allowed on this host build. */

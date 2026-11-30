@@ -32,12 +32,13 @@ function plannedKeyOf(subjectIds: readonly string[]): string {
 }
 
 export function useHostObserver(): void {
-  const onPage = useCompanionRoute() === 'preRegistration';
+  const route = useCompanionRoute();
+  const onPage = route === 'preRegistration';
   const checks = useStore(hostStore, (state) => state.checks);
   // The build's trust changes once, when the host check answers, and the reading starts
   // over with it.
   const build = useStore(buildCheckStore, (state) =>
-    buildTrust(readScriptNames(document), state.check),
+    buildTrust(readScriptNames(document), state.check, route),
   );
   // The planned ids are those of the plan the helper shows, which follows the page term.
   const pick = useHelperPlanPick();

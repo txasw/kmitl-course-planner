@@ -94,8 +94,9 @@ export async function startFill(
   // The host check's verdict stands for the whole document, so a student who moves from
   // pre registration to another route keeps a verified build: the route is checked here
   // too, not only by the helper hiding the press.
+  const page = companionRoute(readLocationHash());
   if (
-    companionRoute(readLocationHash()) !== 'preRegistration' ||
+    page !== 'preRegistration' ||
     fillStore.getState().run.status === 'running' ||
     regisStore.getState().run.status === 'running' ||
     regisStore.getState().fill.off ||
@@ -110,6 +111,7 @@ export async function startFill(
     names,
     regisStore.getState().fill.latched,
     buildCheckStore.getState().check,
+    page,
   );
   if (gate !== 'ok') {
     stopped(null, gate, scope);
