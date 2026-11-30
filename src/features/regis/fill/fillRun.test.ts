@@ -34,6 +34,7 @@ vi.mock('./fillEngine', async (load) => {
 });
 
 const TESTED = ['app.454d9e95.js', 'chunk-vendors.7ab4925e.js'];
+const REGULAR = ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'];
 const NEW = ['app.c0ffee01.js', 'chunk-vendors.7ab4925e.js'];
 const NEW_KEY = [...NEW].sort().join(' ');
 // Test only: the gate stops the run before any plan or kit field is read.
@@ -119,17 +120,78 @@ describe('startFill', () => {
     expect(fillStore.getState().run).toEqual({ status: 'done', filled: 0 });
   });
 
-  it('starts nothing off pre registration, even on a build the host check verified', async () => {
+  it('starts nothing off the two companion pages, even on a build the host check verified', async () => {
     scripts(NEW);
     buildCheckStore.setState({
       check: { key: NEW_KEY, verdict: { status: 'verified' } },
     });
-    for (const hash of ['#/registration', '#/teach_table_selector']) {
+    for (const hash of [
+      '#/teach_table_selector',
+      '#/registration_for_officer',
+      '#/registration_x',
+    ]) {
       window.location.hash = hash;
       await startFill(press(), request);
       expect(fillStore.getState().run.status).toBe('idle');
     }
     expect(runFill).not.toHaveBeenCalled();
+  });
+
+  it('carries no host check verdict to regular registration', async () => {
+    scripts(NEW);
+    buildCheckStore.setState({
+      check: { key: NEW_KEY, verdict: { status: 'verified' } },
+    });
+    window.location.hash = '#/registration';
+    await startFill(press(), request);
+    expect(fillStore.getState().run).toMatchObject({
+      status: 'stopped',
+      reason: 'untestedBuild',
+    });
+    expect(runFill).not.toHaveBeenCalled();
+  });
+
+  it('keeps a build tested on pre registration only off on regular registration', async () => {
+    scripts(TESTED);
+    window.location.hash = '#/registration';
+    await startFill(press(), request);
+    expect(fillStore.getState().run).toMatchObject({
+      status: 'stopped',
+      reason: 'untestedBuild',
+    });
+    expect(runFill).not.toHaveBeenCalled();
+  });
+
+  it('runs on regular registration on the pair tested there, reading it as that page', async () => {
+    scripts(REGULAR);
+    window.location.hash = '#/registration';
+    await startFill(press(), request);
+    expect(fillStore.getState().run).toEqual({ status: 'done', filled: 0 });
+    expect(vi.mocked(runFill).mock.calls[0]?.[0].page).toBe('registration');
+  });
+
+  it('reads pre registration as its own page', async () => {
+    scripts(TESTED);
+    await startFill(press(), request);
+    expect(vi.mocked(runFill).mock.calls[0]?.[0].page).toBe('preRegistration');
+  });
+
+  it('ends a run on regular registration once the address moves', async () => {
+    scripts(REGULAR);
+    window.location.hash = '#/registration';
+    const seen: boolean[] = [];
+    vi.mocked(runFill).mockImplementationOnce((deps: FillDeps) => {
+      seen.push(deps.stopRequested());
+      window.location.hash = '#/pre_registration';
+      seen.push(deps.stopRequested());
+      return Promise.resolve({
+        status: 'stopped',
+        subjectId: null,
+        reason: 'stopped',
+      });
+    });
+    await startFill(press(), request);
+    expect(seen).toEqual([false, true]);
   });
 
   it('refuses a build an actuator refusal latched', async () => {

@@ -70,7 +70,8 @@ export interface HostState {
   endTermWait: () => void;
   /**
    * Forget the page and its term when the student leaves it, keeping the term as a hint;
-   * an off state lasts the document.
+   * an off state lasts the document, except an untested build, since a build's trust is
+   * read per companion page (ADR-0081) and the next page reads it anew.
    */
   leave: () => void;
 }
@@ -144,6 +145,10 @@ export const hostStore = createStore<HostState>()((set, get) => ({
     if (!get().termWaitOver) set({ termWaitOver: true });
   },
   leave: () => {
+    const { health } = get();
+    if (health.status === 'off' && health.reason === 'untestedBuild') {
+      set({ health: INITIAL_HEALTH });
+    }
     get().restart();
     set({ term: null, termWaitOver: false, termWaitDue: false });
   },

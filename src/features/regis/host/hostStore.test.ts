@@ -195,4 +195,17 @@ describe('hostStore', () => {
     dueTermWait();
     expect(hostStore.getState().termWaitOver).toBe(true);
   });
+
+  it('reads an untested build anew on the next page, and keeps any other off', () => {
+    const { record } = hostStore.getState();
+    record({ surrogate: false, build: 'untested' }, { reading: 'absent' });
+    hostStore.getState().leave();
+    expect(hostStore.getState().health).toEqual(INITIAL_HEALTH);
+    record({ surrogate: true, build: 'tested' }, { reading: 'absent' });
+    hostStore.getState().leave();
+    expect(hostStore.getState().health).toEqual({
+      status: 'off',
+      reason: 'surrogate',
+    });
+  });
 });
