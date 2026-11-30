@@ -139,3 +139,53 @@ describe('the fill actuator', () => {
     expect(plannedSubjectId(ID, PLAN, KIT)?.value).toBe(ID);
   });
 });
+
+describe('the actuator on the regular registration page', () => {
+  function regular(patch: ReplicaPatch = {}): Replica {
+    replica = mountReplica(document, patch, { page: 'registration' });
+    replica.configure({
+      delay: 0,
+      catalog: { [ID]: { sections: [{ section: '1', kind: 'ท' }] } },
+    });
+    return replica;
+  }
+
+  it('acts on the field of the add card there', () => {
+    const page = regular();
+    const field = required(resolveField(document, 'registration'));
+    expect(enterSubjectId(field, planned())).toBe('done');
+    expect(page.counters.untrustedOn.subjectField).toBe(1);
+  });
+
+  it('treats a handle as stale once anything of the summary shows', () => {
+    const page = regular({
+      add: {
+        value: ID,
+        sections: [{ section: '1', kind: 'ท' }],
+        selected: '1',
+        colour: 'fits',
+      },
+    });
+    const add = required(resolveAdd(document, 'registration'));
+    const queue = document.createElement('button');
+    queue.type = 'button';
+    queue.className = 'v-btn red';
+    queue.textContent = ' ยกเลิกคิว ';
+    document.querySelector('.v-card--flat')?.append(queue);
+    expect(pressAdd(add)).toBe('stale');
+    expect(page.counters.clicks.add ?? 0).toBe(0);
+    expect(page.state.list).toEqual([]);
+    // The same handle with the summary gone again acts, so the summary alone stopped it.
+    queue.remove();
+    expect(pressAdd(add)).toBe('done');
+    expect(page.counters.clicks.add).toBe(1);
+  });
+
+  it('treats a handle as stale once the summary replaces the add card', () => {
+    const page = regular();
+    const field = required(resolveField(document, 'registration'));
+    page.set({ step: 3, results: [] });
+    expect(enterSubjectId(field, planned())).toBe('stale');
+    expect(page.interactions()).toBe(0);
+  });
+});

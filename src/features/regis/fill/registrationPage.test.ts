@@ -7,14 +7,17 @@ import {
 import { isDeniedLabel } from './denylist';
 import { addCard, resolveAcknowledge, resolveAdd } from './hostControls';
 
-// The fill resolvers against the hand written replica of the regular registration page,
-// modelled on the host build of 2026-11-23 only. KCP stays at L0 there and never runs a
-// resolver, and the add card anchor, whose heading needs the (ล่วงหน้า) span, is the first
-// barrier. This guards the next layer down: with the anchor stubbed to resolve to any card
-// or area of the page, no resolver returns a control of the add, change, and withdraw area
-// or of the queue panel. The local add resolver needs the button after its block to read
-// Continue, so it refuses the area's Add even when the area's confirm is coloured as the
-// continue button is. The denylist refuses every label of those controls but Add.
+// The fill resolvers against the hand written replica of the regular registration page.
+// Read as pre registration the page has no add card, since its heading has no (ล่วงหน้า)
+// span. Read as regular registration (ADR-0081) the add card of the state before the
+// first registration resolves its local add, and the summary, which holds the add,
+// change, and withdraw area and the queue panel, resolves no card at all. This guards the
+// layers below as well: with the anchor stubbed to resolve to any card or area of the
+// summary, no resolver returns a control of the area or of the queue panel on either
+// page. The local add resolver needs the subject id field in the card's add row and the
+// button after its block to read Continue, so it refuses the area's Add even when the
+// area's confirm is coloured as the continue button is, and never takes the area's green
+// confirm for the local add. The denylist refuses every label of those controls but Add.
 
 const stub = vi.hoisted(() => ({ card: null as Element | null }));
 
@@ -22,8 +25,12 @@ vi.mock('../host/hostDom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../host/hostDom')>();
   return {
     ...actual,
-    cardsHeaded: (doc: Document, heading: readonly string[]) =>
-      stub.card === null ? actual.cardsHeaded(doc, heading) : [stub.card],
+    cardsHeaded: (
+      doc: Document,
+      heading: readonly string[],
+      page?: 'preRegistration' | 'registration',
+    ) =>
+      stub.card === null ? actual.cardsHeaded(doc, heading, page) : [stub.card],
   };
 });
 
@@ -35,6 +42,8 @@ const COMMIT_CONTROLS = [
   'queueCancel',
   'queueConfirm',
 ];
+
+const PAGES = ['preRegistration', 'registration'] as const;
 
 let replica: RegistrationReplica | null = null;
 
@@ -72,7 +81,7 @@ function anchors(): Element[] {
 
 describe('the resolvers on the regular registration page', () => {
   it.each<RegistrationState>(['REGIS', 'SUMMARY_REGIS', 'closed'])(
-    'finds no add card on %s, since the heading has no (ล่วงหน้า) span',
+    'finds no add card on %s read as pre registration, whose heading needs the span',
     (state) => {
       mount(state);
       expect(addCard(document)).toBeNull();
@@ -81,27 +90,69 @@ describe('the resolvers on the regular registration page', () => {
     },
   );
 
-  it('resolves the local add once the anchor is stubbed, so the stub reaches the resolver', () => {
+  it('resolves the local add of the add card read as regular registration', () => {
     mount('REGIS');
-    stub.card = document.querySelector('.v-card--flat');
-    expect(resolveAdd(document)?.element.getAttribute('data-count')).toBe(
-      'add',
+    expect(addCard(document, 'registration')).toBe(
+      document.querySelector('.v-card--flat'),
     );
+    expect(
+      resolveAdd(document, 'registration')?.element.getAttribute('data-count'),
+    ).toBe('add');
   });
 
-  it.each([undefined, 'orangeConfirm'] as const)(
-    'never resolves a commit or queue control, whatever the anchor resolves to (%s)',
-    (variant) => {
+  it.each<RegistrationState>(['SUMMARY_REGIS', 'closed'])(
+    'finds no add card on %s read as regular registration',
+    (state) => {
+      mount(state);
+      expect(addCard(document, 'registration')).toBeNull();
+      expect(resolveAdd(document, 'registration')).toBeNull();
+      expect(resolveAcknowledge(document, 'registration')).toBeNull();
+    },
+  );
+
+  it('finds no card on regular registration once the summary shows beside an add card', () => {
+    mount('REGIS');
+    const card = document.querySelector('.v-card--flat');
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'v-btn red';
+    cancel.textContent = ' ยกเลิกคิว ';
+    card?.append(cancel);
+    expect(addCard(document, 'registration')).toBeNull();
+    expect(resolveAdd(document, 'registration')).toBeNull();
+  });
+
+  it.each(
+    PAGES.flatMap((page) =>
+      [undefined, 'orangeConfirm' as const].map(
+        (variant) => [page, variant] as const,
+      ),
+    ),
+  )(
+    'never resolves a commit or queue control on %s, whatever the anchor resolves to (%s)',
+    (page, variant) => {
       mount('SUMMARY_REGIS', variant);
       const forbidden = commitControls();
       expect(forbidden).toHaveLength(COMMIT_CONTROLS.length);
       for (const anchor of anchors()) {
         stub.card = anchor;
-        expect(addCard(document)).toBe(anchor);
-        const add = resolveAdd(document);
-        const acknowledge = resolveAcknowledge(document);
+        const add = resolveAdd(document, page);
+        const acknowledge = resolveAcknowledge(document, page);
         expect(forbidden).not.toContain(add?.element);
         expect(forbidden).not.toContain(acknowledge?.element);
+      }
+    },
+  );
+
+  it.each(PAGES)(
+    'never takes the green confirm of the area for the local add on %s',
+    (page) => {
+      mount('SUMMARY_REGIS');
+      const confirm = document.querySelector('[data-count="acdConfirm"]');
+      expect(confirm).toHaveClass('green');
+      for (const anchor of anchors()) {
+        stub.card = anchor;
+        expect(resolveAdd(document, page)?.element).not.toBe(confirm);
       }
     },
   );

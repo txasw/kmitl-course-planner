@@ -1,6 +1,8 @@
-// A replica of the host's regular registration page for the specs that prove KCP stays
-// quiet there. It is plain DOM code written by hand from a written description of the
-// page, not copied from the host, and it is modelled on the host build of 2026-11-23 only.
+// A replica of the host's regular registration page for the specs and the resolver tests
+// that prove what KCP presses there and that it sends nothing. It is plain DOM code
+// written by hand from a written description of the page, not copied from the host, and
+// it is modelled on the host build of 2026-11-23, with the list header classes of the add
+// card of app.007fff85.
 // It renders the route card titled ลงทะเบียนเรียน ระดับปริญญาตรี in one of three states:
 // REGIS, the choose subjects step with the stepper and an add card whose heading has no
 // (ล่วงหน้า) span; SUMMARY_REGIS, the registered list with the add, change, and withdraw
@@ -20,6 +22,18 @@ const HEAD = [
   'วันเวลาเรียนและสอบ',
   'จำนวนรับ',
   'จำนวนผู้ลง',
+];
+// The classes the host's list table gives its header cells, as in the add card of
+// app.007fff85, so the add card reads as the host's does.
+const LIST_CLASSES = [
+  'delete',
+  'subject-id',
+  'subject-name',
+  '',
+  'section',
+  '',
+  '',
+  'last-cell',
 ];
 const STATES = ['REGIS', 'SUMMARY_REGIS', 'closed'];
 const EVENTS = [
@@ -99,7 +113,7 @@ export function mountRegistration(doc, options = {}) {
       [h('span', { class: 'v-btn__content' }, ` ${label} `)],
     );
 
-  function table(head, rows) {
+  function table(head, rows, classes = []) {
     return h(
       'div',
       { class: 'v-data-table mt-2 v-data-table--dense theme--light' },
@@ -110,8 +124,12 @@ export function mountRegistration(doc, options = {}) {
               h(
                 'tr',
                 {},
-                head.map((text) =>
-                  h('th', { class: 'text-center' }, ` ${text} `),
+                head.map((text, index) =>
+                  h(
+                    'th',
+                    { class: `text-center ${classes[index] ?? ''}`.trim() },
+                    ` ${text} `,
+                  ),
                 ),
               ),
             ]),
@@ -225,46 +243,54 @@ export function mountRegistration(doc, options = {}) {
     });
     return card([
       h('h2', {}, ' รายการวิชาที่ต้องการลงทะเบียน '),
-      table(HEAD, [
-        h('tr', {}, [
-          h(
-            'td',
-            { class: 'last-cell text-center', colspan: '8' },
-            ' ไม่มีรายการ ',
-          ),
-        ]),
-        h('tr', { class: 'table-space-tr' }, [
-          h('td', { class: 'table-space-td', colspan: '8' }, ' กรอกรหัสวิชา '),
-        ]),
-        h('tr', {}, [
-          h('td'),
-          h('td', {}, [
-            h('div', { class: 'v-input v-text-field v-text-field--outlined' }, [
-              h('div', { class: 'v-input__control' }, [
-                h('div', { class: 'v-input__slot' }, [
-                  h('div', { class: 'v-text-field__slot' }, [field]),
-                ]),
-              ]),
-            ]),
+      table(
+        HEAD,
+        [
+          h('tr', {}, [
+            h(
+              'td',
+              { class: 'last-cell text-center', colspan: '8' },
+              ' ไม่มีรายการ ',
+            ),
           ]),
-          h('td'),
-          h('td'),
-          h('td', {}, [h('div', {}, [select('primary')])]),
-          h('td'),
-          h('td'),
-          h('td', { class: 'last-cell' }),
-        ]),
-        h('tr', {}, [
-          h('td'),
-          h('td', {}, '(ปฏิบัติ)'),
-          h('td'),
-          h('td'),
-          h('td', {}, [h('div', {}, [select('practice')])]),
-          h('td'),
-          h('td'),
-          h('td', { class: 'last-cell' }),
-        ]),
-      ]),
+          h('tr', { class: 'table-space-tr' }, [
+            h('td', { class: 'table-space-td', colspan: '8' }, ' กรอกรหัสวิชา '),
+          ]),
+          h('tr', {}, [
+            h('td'),
+            h('td', {}, [
+              h(
+                'div',
+                { class: 'v-input v-text-field v-text-field--outlined' },
+                [
+                  h('div', { class: 'v-input__control' }, [
+                    h('div', { class: 'v-input__slot' }, [
+                      h('div', { class: 'v-text-field__slot' }, [field]),
+                    ]),
+                  ]),
+                ],
+              ),
+            ]),
+            h('td'),
+            h('td'),
+            h('td', {}, [h('div', {}, [select('primary')])]),
+            h('td'),
+            h('td'),
+            h('td', { class: 'last-cell' }),
+          ]),
+          h('tr', {}, [
+            h('td'),
+            h('td', {}, '(ปฏิบัติ)'),
+            h('td'),
+            h('td'),
+            h('td', {}, [h('div', {}, [select('practice')])]),
+            h('td'),
+            h('td'),
+            h('td', { class: 'last-cell' }),
+          ]),
+        ],
+        LIST_CLASSES,
+      ),
       h('div', { class: 'mt-2' }, [
         button('green white--text elevation-0', 'เพิ่ม', 'add'),
       ]),
