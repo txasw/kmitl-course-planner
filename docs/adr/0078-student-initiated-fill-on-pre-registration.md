@@ -623,3 +623,15 @@ the host's answer read on under the confirm dialog until its next step.
   renders the confirm dialog, has the student press the host's Continue while the host reads a
   subject, and checks the stop, its sentence, that `document.activeElement` is the same across the
   stop and the host's later answer, and that KCP sent no event outside the subject field.
+
+## Amendment, 2026-11-30: fill on regular registration
+
+ADR-0081 extends fill to `#/registration` in one state only, before the student's first confirm,
+after a read only live inspection the owner approved on 2026-11-30. The allowlist, the actuator,
+the denylist, the student press, the tripwire, and everything forbidden forever above are
+unchanged. The run gate accepts both companion routes and reads the build as tested for the route
+it runs on; the resolvers, the handles, and the engine take that page; the local Add also needs the
+subject id field in the add row of its card, since the summary's confirm carries the local Add's
+classes; the regular registration confirm titles stop a run as the pre registration one does; and
+the registered summary ends a run at the first reading that finds it and is stale to the actuator
+in the same task as each event. The denylist adds the queue panel's waive label in both languages.
