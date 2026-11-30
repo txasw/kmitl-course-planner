@@ -31,9 +31,10 @@ desktop, and Firefox for Android 142 or later. Other mobile browsers are not sup
   schedule and the weekly workload.
 - Exports a plan as an image sized for sharing, a phone or tablet wallpaper, or A4 print,
   or copies it as plain text.
-- Adds a registration helper to the pre registration page: a checklist card that reads the
-  status of each planned subject from the page, and Add for me, which enters your planned
-  subjects and sections into the page's own form, one subject at a time, when you press it.
+- Adds a registration helper to the pre registration and registration pages: a checklist
+  card that reads the status of each planned subject from the page, and Add for me, which
+  enters your planned subjects and sections into the page's own form, one subject at a
+  time, when you press it. On the registration page it adds only before you first confirm.
 
 KCP reads public course data, and on the registration pages only the course rows the page
 shows, kept in memory. It never signs in, never submits forms, and never registers for
@@ -63,9 +64,9 @@ before the other. Release notes are in [CHANGELOG.md](CHANGELOG.md) and on the
    tap the Planner button.
 3. Choose the term, run a search, and add sections to the timetable.
 4. Switch to Preview to export the plan as an image or copy it as text.
-5. On the pre registration page, open the Checklist card at the bottom right and press Add
-   for me on a subject, or Add all for me in the card's menu. Check the page's list, then
-   submit it yourself.
+5. On the pre registration page, or on the registration page before you first confirm,
+   open the Checklist card at the bottom right and press Add for me on a subject, or Add all
+   for me in the card's menu. Check the page's list, then submit it yourself.
 
 The shortcut can be changed in the browser's extension shortcut settings. If another
 extension already uses Alt+Shift+P, the browser may leave it unassigned; assign a different

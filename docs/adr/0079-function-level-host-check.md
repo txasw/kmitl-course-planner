@@ -381,3 +381,12 @@ The digest of every student page noted as not covered in the amendment above was
 hook a page KCP does not depend on installs is the host's own code on its own page, and during a
 run the tripwire still stops at the first host API call it did not expect, so such a hook cannot
 turn a fill press into a write that goes unseen.
+
+## Amendment, 2026-11-30: regular registration keeps quiet
+
+ADR-0081 extends the observer and fill to `#/registration`, and the host check still never runs
+there. A build is trusted on that page only by an exact pair in `REGISTRATION_TESTED_BUILDS`, since
+the parts here cover the PreRegistration route and its components and a match would say nothing
+about the Registration route; a verdict the check gave on pre registration in the same document
+does not carry over, and the gate there is never checking. `app.007fff85.js` was fingerprinted
+with this script and matches the recorded `app.a1e43722.js` part for part, so it joins that entry.

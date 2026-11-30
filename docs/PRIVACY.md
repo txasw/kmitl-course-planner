@@ -52,25 +52,30 @@ carries.
 
 On those two pages the Planner button opens the registration helper, a checklist of your
 plan beside the page. It shows what KCP stored before: your plan and, when you prepared
-for registration, the sections of your planned subjects. On the pre registration page it
-also reads which of your planned subjects the page lists, with their sections, what the
+for registration, the sections of your planned subjects. On the pre registration page, and
+on the registration page before you first register, it also reads which of your planned
+subjects the page lists, with their sections, what the
 page says about them, the term, and the step you are on, so the checklist ticks itself.
 It reads only these course facts, never your name or student id and never the text of a
 message the page shows, keeps them in memory while the page is open, and stores, logs,
-or sends none of them. It does not read a version of the page KCP was not tested with,
-unless the check above finds every part KCP relies on unchanged, or a page a staff member
+or sends none of them. Once you have registered, it reads on the registration page only that
+the page shows your registered subjects, and the term. It does not read a version of the
+page KCP was not tested with, unless, on the pre registration page, the check above finds
+every part KCP relies on unchanged, or a page a staff member
 opened on a student's behalf; for that it checks only whether
 the page marks such a session. The marks you set in the checklist stay on your device.
 
-On the pre registration page, when you press Add for me or Add all for me, KCP
-enters your planned subjects and sections into the page's own form for you to review, one
+On the pre registration page, and on the registration page before you first confirm, when
+you press Add for me or Add all for me, KCP enters your planned subjects and sections into the page's own form for you to review, one
 subject at a time, through the same subject id field, section lists, and Add button you
 would use. It writes only the planned public subject id into the page, presses the page's
 Acknowledged button only after it has shown you a prerequisite condition the page raised,
 and stops at the first problem. The only request this causes is the page's own check of
 each subject, the same one typing the id causes. It never presses Continue or Confirm,
 never submits or confirms your registration, and does not fill on a version of the page it
-was not tested with, unless the check above finds every part KCP relies on unchanged. You can turn filling off in the helper. You review the list and
+was not tested with, unless, on the pre registration page, the check above finds every part
+KCP relies on unchanged. Once you have registered, it never fills on the registration page,
+since each change there takes effect at once. You can turn filling off in the helper. You review the list and
 submit your registration yourself.
 
 ## Data storage

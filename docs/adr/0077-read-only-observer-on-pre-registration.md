@@ -251,3 +251,18 @@ changed with its file. No method, handler, computed value, or write endpoint of 
 and the drawer is no part of the pre registration page. The pair joins the tested list under the
 exact two name gate of ruling 20A, and its fingerprint joins the recorded table. The replica keeps
 the script name `app.a1e43722.js`, since the route it renders did not change.
+
+## Amendment, 2026-11-30: the regular registration page and app.007fff85
+
+ADR-0081 records a read only live inspection of `#/registration` that the owner approved on
+2026-11-30, and extends the observer to that page before the student's first confirm. The reader
+now takes the page it reads: on pre registration the add card still needs the (ล่วงหน้า) span, and
+on regular registration it needs a heading with no element in it. There anything of the registered
+summary reads as the summary alone, with the term, which the observer waits on with no strike. The
+observer runs there only on the pair in `REGISTRATION_TESTED_BUILDS`, and an observer off for an
+untested build on one page reads the next page anew.
+
+The host serves `app.007fff85.js`, last modified 2026-11-27 at 13:31 GMT, beside the same
+`chunk-vendors.7ab4925e.js`. `scripts/host-fingerprint.mjs` reads it as the recorded
+`app.a1e43722.js` in every part, so the pair joins the pre registration tested list and its build
+joins that entry of the recorded table.
