@@ -84,7 +84,8 @@ export type Variant =
   | 'focusContinue'
   | 'enterSubmits'
   | 'labelledOption'
-  | 'formAdd';
+  | 'formAdd'
+  | 'summaryAsAdd';
 
 export interface ReplicaConfig {
   catalog?: Record<string, CatalogSubject>;
@@ -110,7 +111,15 @@ export interface ReplicaConfig {
 /** The host builds whose route the replica renders around the panel. */
 export type RouteBuild = 'a1e43722';
 
+/** The host page the replica renders the panel as. */
+export type ReplicaPage = 'preRegistration' | 'registration';
+
 export interface RouteOptions {
+  /**
+   * Render the panel as the regular registration page of app.007fff85: an add card with
+   * no (ล่วงหน้า) span and step 3 as the registered summary.
+   */
+  page?: ReplicaPage;
   /** Render this build's route around the panel, with its periods and its period check. */
   route?: RouteBuild | null;
   /** How often the period check runs, in milliseconds, or 0 for only on focus. */
