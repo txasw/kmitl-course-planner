@@ -2,11 +2,13 @@
 // page, and the canonical text of each (ADR-0079, ADR-0081): the page's components, the
 // grade not announced dialog of its add card, the period check its route takes, the API
 // client, every method that names a registration write endpoint, the store, the module
-// setup, and the labels. The host's message catalogs, its store, and each other part of
-// the page are boundaries: a part that reaches one names it and does not follow it, so a
-// change shows in the part it belongs to. Each page is read on its own, so a change to a
+// setup, and the labels. The host's message catalogs, its store, the API client, and each
+// other part of the page are boundaries: a part that reaches one names it and does not
+// follow it, so a change shows in the part it belongs to. A part reads an API class with
+// only the methods it names (apiClasses.ts). Each page is read on its own, so a change to a
 // component only the other page renders leaves this page's parts as they were.
 
+import { apiClasses, prunedText } from './apiClasses.ts';
 import { locateChild } from './children.ts';
 import {
   catalogNames,
@@ -19,11 +21,12 @@ import {
   text,
   type Component,
 } from './locate.ts';
-import {
-  canonicalText,
-  type Boundary,
-  type Bundle,
-  type ModuleScope,
+import type {
+  Boundary,
+  Bundle,
+  CanonicalOptions,
+  ModuleScope,
+  Span,
 } from './module.ts';
 import {
   RENDERED_BY,
@@ -89,6 +92,13 @@ export function locateParts(
   for (const name of catalogs) shared.set(name, 'catalog');
   const stores = storeNames(bundle, module);
   for (const name of stores) shared.set(name, 'store');
+  const api = apiClasses(bundle, module);
+  for (const name of api.client) shared.set(name, 'client');
+  const partText = (
+    roots: readonly Span[],
+    boundary: Boundary,
+    options?: CanonicalOptions,
+  ) => prunedText(bundle, module, api, roots, boundary, options);
   const boundaryFor = (own: ComponentPart | null): Boundary => {
     const boundary = new Map(shared);
     for (const [part, component] of components) {
@@ -102,35 +112,28 @@ export function locateParts(
     if (value !== null) texts[part] = value;
   };
   for (const [part, component] of components) {
-    write(
-      part,
-      canonicalText(bundle, module, [component.call], boundaryFor(part)),
-    );
+    write(part, partText([component.call], boundaryFor(part)));
   }
   const render = components.get('addSubject')?.render ?? null;
   const dialog = render === null ? null : gradeDialogSpan(bundle, render);
   if (dialog !== null && render !== null) {
     write(
       'gradeDialog',
-      canonicalText(bundle, module, [dialog], boundaryFor(null), {
-        within: render,
-      }),
+      partText([dialog], boundaryFor(null), { within: render }),
     );
   }
   const mixins = periodMixins(bundle, components.get('route'));
   if (mixins.length > 0) {
-    write(
-      'periodCheck',
-      canonicalText(bundle, module, mixins, boundaryFor(null)),
-    );
+    write('periodCheck', partText(mixins, boundaryFor(null)));
   }
+  // The client part is the client class itself, so it does not name itself.
   const client = clientSpan(bundle, module);
-  if (client !== null)
-    write('client', canonicalText(bundle, module, [client], boundaryFor(null)));
-  write('writes', writesText(bundle, module, writes, boundaryFor(null)));
+  const clientBoundary = new Map(boundaryFor(null));
+  for (const name of api.client) clientBoundary.delete(name);
+  if (client !== null) write('client', partText([client], clientBoundary));
+  write('writes', writesText(bundle, writes, boundaryFor(null), partText));
   const store = storeSpan(module, stores);
-  if (store !== null)
-    write('store', canonicalText(bundle, module, [store], boundaryFor(null)));
+  if (store !== null) write('store', partText([store], boundaryFor(null)));
   const pages = new Set<string>();
   for (const component of components.values()) {
     for (const name of component.names) pages.add(name);
@@ -139,13 +142,9 @@ export function locateParts(
   if (setup.roots.length > 0) {
     write(
       'setup',
-      canonicalText(
-        bundle,
-        module,
-        setup.roots,
-        setupBoundary(boundaryFor(null), setup),
-        { replacements: setup.replacements },
-      ),
+      partText(setup.roots, setupBoundary(boundaryFor(null), setup), {
+        replacements: setup.replacements,
+      }),
     );
   }
   return { module, texts, catalogs };
@@ -154,17 +153,14 @@ export function locateParts(
 /** Each method that names a registration write endpoint, sorted, as one text. */
 function writesText(
   bundle: Bundle,
-  module: ModuleScope,
   writes: readonly number[],
   boundary: Boundary,
+  partText: (roots: readonly Span[], boundary: Boundary) => string | null,
 ): string | null {
   const entries: string[] = [];
   for (const index of writes) {
     const method = enclosingMethod(bundle, index);
-    const canonical =
-      method === null
-        ? null
-        : canonicalText(bundle, module, [method], boundary);
+    const canonical = method === null ? null : partText([method], boundary);
     if (canonical === null) return null;
     entries.push(`${text(bundle, index)}\n${canonical}`);
   }

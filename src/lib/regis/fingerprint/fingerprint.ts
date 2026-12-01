@@ -24,10 +24,10 @@ import { WRITE_DIGESTS, writeReferences } from './writes.ts';
 /**
  * The version of the extraction and the canonical text. A change to either changes
  * every fingerprint, so the recorded table and any stored fingerprint are of a version.
- * Reading regular registration as a page of its own left the pre registration parts and
- * their text as they were, so the version stayed.
+ * Version 6 reads an API class with only the methods a part names and labels bindings by
+ * their first use in each definition written (apiClasses.ts).
  */
-export const FINGERPRINT_VERSION = 5;
+export const FINGERPRINT_VERSION = 6;
 
 /** The parts that run around the pages, whose message keys are no label KCP matches. */
 const NO_LABELS: ReadonlySet<string> = new Set(['store', 'setup']);

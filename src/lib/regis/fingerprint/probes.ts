@@ -5,11 +5,13 @@
 // client, a changed write endpoint name, a plugin and an action call added to the store,
 // a statement and a global mixin added to what the module runs as it loads, a document
 // listener added inside a declaration, each page's route moved, a changed label of each
-// page, and the App shell probes of shellProbes.ts. scripts/host-fingerprint.mjs runs
+// page, an added call in the API method each add subject card calls (apiProbes.ts), and
+// the App shell probes of shellProbes.ts. scripts/host-fingerprint.mjs runs
 // them, and the shell's neutral edits, on the saved host bundles and the unit tests run
 // them on the replica bundle, so both check the same edits. Nothing here ships: the
 // worker imports none of it.
 
+import { API_PROBES } from './apiProbes.ts';
 import {
   catalogNames,
   clientSpan,
@@ -254,6 +256,7 @@ export const PROBES: readonly Probe[] = [
       ),
   },
   ...ROUTE_PATHS.map(routeProbe),
+  ...API_PROBES,
   ...SHELL_PROBES,
   ...LABEL_PROBES.map(labelProbe),
 ];
