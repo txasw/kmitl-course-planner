@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { everyPage, type PageVerdict } from './buildVerdict';
+import { hostPair } from './hostContract';
 import {
   buildKey,
   buildTrust,
@@ -12,6 +13,14 @@ const VENDORS = 'chunk-vendors.7ab4925e.js';
 const TESTED = [VENDORS, 'app.454d9e95.js'];
 const NEW = [VENDORS, 'app.c0ffee01.js'];
 const NEW_KEY = buildKey(NEW) ?? '';
+
+/** The page verdicts that keep a checked build untested. */
+const OFF: PageVerdict[] = [
+  { status: 'mismatch', parts: ['labels'] },
+  { status: 'unreadable' },
+  { status: 'failed' },
+  { status: 'untestedVendor' },
+];
 
 function answered(verdict: PageVerdict, key = NEW_KEY): BuildCheck {
   return { key, verdict: everyPage(verdict) };
@@ -45,13 +54,6 @@ describe('fillGate', () => {
       fillGate(NEW, [], { key: NEW_KEY, verdict: null }, 'preRegistration'),
     ).toBe('checking');
   });
-
-  const OFF: PageVerdict[] = [
-    { status: 'mismatch', parts: ['labels'] },
-    { status: 'unreadable' },
-    { status: 'failed' },
-    { status: 'untestedVendor' },
-  ];
 
   it.each(OFF)(
     'keeps fill off on a new build the check found %o',
@@ -122,51 +124,110 @@ describe('buildTrust', () => {
   });
 
   it('names the pair the worker checks, and none for a tested build', () => {
-    expect(checkablePair(NEW)).toEqual({
+    expect(checkablePair(NEW, 'preRegistration')).toEqual({
       app: 'app.c0ffee01.js',
       vendors: VENDORS,
     });
-    expect(checkablePair(TESTED)).toBeNull();
+    expect(checkablePair(TESTED, 'preRegistration')).toBeNull();
   });
 });
 
 describe('the gate on regular registration', () => {
   const REGULAR = [VENDORS, 'app.007fff85.js'];
 
+  /** A verdict with a result of its own for each page. */
+  function perPage(
+    preRegistration: PageVerdict,
+    registration: PageVerdict,
+    key = NEW_KEY,
+  ): BuildCheck {
+    return { key, verdict: { preRegistration, registration } };
+  }
+
   it('lets fill run on the pair tested on that page, with no check', () => {
     expect(fillGate(REGULAR, [], null, 'registration')).toBe('ok');
     expect(buildTrust(REGULAR, null, 'registration')).toBe('tested');
+    expect(checkablePair(REGULAR, 'registration')).toBeNull();
   });
 
-  it('keeps every other build untested, a pre registration one included', () => {
-    for (const names of [
-      TESTED,
-      NEW,
-      ['app.007fff85.js'],
-      ['app.007fff85.js', 'chunk-vendors.00000000.js'],
-      [...REGULAR, 'app.c0ffee02.js'],
-    ]) {
-      expect(fillGate(names, [], null, 'registration'), names.join()).toBe(
-        'untestedBuild',
-      );
-      expect(buildTrust(names, null, 'registration')).toBe('untested');
+  it('checks every other pair beside a tested vendor script, a pre registration one included', () => {
+    for (const names of [TESTED, NEW]) {
+      expect(checkablePair(names, 'registration')).toEqual(hostPair(names));
+      expect(buildTrust(names, null, 'registration')).toBe('checking');
+      expect(fillGate(names, [], null, 'registration')).toBe('checking');
     }
   });
 
-  it('is never checking, and a host check verdict does not carry to it', () => {
-    for (const check of [
-      null,
-      { key: NEW_KEY, verdict: null },
-      answered({ status: 'verified' }),
-    ]) {
+  it('is checking until the verdict for this build arrives', () => {
+    expect(
+      buildTrust(NEW, { key: NEW_KEY, verdict: null }, 'registration'),
+    ).toBe('checking');
+    const other = perPage(
+      { status: 'verified' },
+      { status: 'verified' },
+      'app.00000000.js x',
+    );
+    expect(buildTrust(NEW, other, 'registration')).toBe('checking');
+  });
+
+  it('trusts a checked build only when its registration result is verified', () => {
+    const verified = perPage(
+      { status: 'mismatch', parts: ['consent'] },
+      {
+        status: 'verified',
+      },
+    );
+    expect(buildTrust(NEW, verified, 'registration')).toBe('tested');
+    expect(fillGate(NEW, [], verified, 'registration')).toBe('ok');
+    expect(buildTrust(NEW, verified, 'preRegistration')).toBe('untested');
+  });
+
+  it('does not carry a pre registration verdict to regular registration', () => {
+    const preOnly = perPage(
+      { status: 'verified' },
+      {
+        status: 'mismatch',
+        parts: ['complete'],
+      },
+    );
+    expect(buildTrust(NEW, preOnly, 'preRegistration')).toBe('tested');
+    expect(buildTrust(NEW, preOnly, 'registration')).toBe('untested');
+    expect(fillGate(NEW, [], preOnly, 'registration')).toBe('untestedBuild');
+  });
+
+  it.each(OFF)(
+    'keeps a checked build untested when its registration result is %o',
+    (verdict) => {
+      const check = perPage({ status: 'verified' }, verdict);
       expect(buildTrust(NEW, check, 'registration')).toBe('untested');
       expect(fillGate(NEW, [], check, 'registration')).toBe('untestedBuild');
+    },
+  );
+
+  it('keeps a build with no checkable pair untested and never checking', () => {
+    for (const names of [
+      ['app.007fff85.js'],
+      ['app.007fff85.js', 'chunk-vendors.00000000.js'],
+      ['app.c0ffee01.js', 'chunk-vendors.00000000.js'],
+      [...REGULAR, 'app.c0ffee02.js'],
+    ]) {
+      expect(checkablePair(names, 'registration'), names.join()).toBeNull();
+      expect(buildTrust(names, null, 'registration')).toBe('untested');
+      expect(fillGate(names, [], null, 'registration')).toBe('untestedBuild');
     }
   });
 
   it('keeps the latch of a refusal on that page', () => {
     const key = buildKey(REGULAR) ?? '';
     expect(fillGate(REGULAR, [key], null, 'registration')).toBe('latched');
+    expect(
+      fillGate(
+        NEW,
+        [NEW_KEY],
+        perPage({ status: 'verified' }, { status: 'verified' }),
+        'registration',
+      ),
+    ).toBe('latched');
   });
 
   it('trusts no build on a page that is no companion page', () => {

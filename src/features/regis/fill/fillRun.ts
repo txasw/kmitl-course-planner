@@ -96,10 +96,10 @@ export async function startFill(
   request: FillRequest,
 ): Promise<void> {
   if (!consumeStudentPress(press)) return;
-  // The host check's verdict stands for the whole document, so a student who moves from
-  // pre registration to another route keeps a verified build: the route is checked here
-  // too, not only by the helper hiding the press, and the build gate reads it as that
-  // route's own.
+  // The host check's verdict stands for the whole document and holds a result for each
+  // companion page, so a student who moves between routes keeps it: the route is checked
+  // here too, not only by the helper hiding the press, and the build gate reads that
+  // route's own result.
   const page = companionRoute(readLocationHash());
   if (
     page === null ||
