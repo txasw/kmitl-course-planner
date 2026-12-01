@@ -152,7 +152,6 @@ describe('deriveHelperStatuses', () => {
     const list = checklist(row('A', 'notDone'), row('B', 'added'));
     for (const [reason, status] of [
       ['full', 'full'],
-      ['refused', 'refused'],
       ['hostClash', 'clash'],
       ['kcpClash', 'clash'],
       ['fieldNotEmpty', 'todo'],
@@ -165,6 +164,28 @@ describe('deriveHelperStatuses', () => {
     expect(
       derive({ list, stop: { subjectId: 'B', reason: 'full' } }).statuses.B,
     ).toBe('added');
+  });
+});
+
+describe('a subject the host turned down in a run', () => {
+  it('reads as turned down until the page lists it', () => {
+    const list = checklist(row('A', 'notDone'), row('B', 'added'));
+    const turnedDown = new Set(['A', 'B']);
+    expect(derive({ list, turnedDown }).statuses).toEqual({
+      A: 'refused',
+      B: 'added',
+    });
+  });
+
+  it('gives way to the stop of a later run on the same subject', () => {
+    const list = checklist(row('A', 'notDone'));
+    expect(
+      derive({
+        list,
+        turnedDown: new Set(['A']),
+        stop: { subjectId: 'A', reason: 'full' },
+      }).statuses.A,
+    ).toBe('full');
   });
 });
 

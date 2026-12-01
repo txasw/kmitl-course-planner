@@ -244,10 +244,14 @@ export function FocusSection({
       ) : needsAction(status) && !model.sent ? (
         <div className="flex gap-2 px-3 pb-3">
           <CopyIdButton subjectId={id} t={t} />
-          {status === 'refused' || status === 'clash' ? (
+          {status === 'clash' ? (
             listbox('end', (trigger) => (
               <PickOtherButton trigger={trigger} t={t} />
             ))
+          ) : status === 'refused' ? (
+            <p className="min-w-0 flex-1 self-center text-xs text-ink-soft">
+              {t('regis.turnedDown')}
+            </p>
           ) : block === null && plan !== null && kit !== null ? (
             <AddForMeButton
               row={row}

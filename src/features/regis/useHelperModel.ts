@@ -81,6 +81,8 @@ export function useHelperModel(): HelperModel {
   const route = useCompanionRoute();
   const view = useCompanionView();
   const run = useStore(fillStore, (state) => state.run);
+  const turnedDownList = useStore(fillStore, (state) => state.turnedDown);
+  const turnedDown = useMemo(() => new Set(turnedDownList), [turnedDownList]);
   const step = useStore(hostStore, (state) => state.page?.observation.step);
   const registered = useStore(hostStore, (state) => state.registered);
   const confirmOpen = useStore(
@@ -115,8 +117,9 @@ export function useHelperModel(): HelperModel {
               stopSubject === null || stopReason === null
                 ? null
                 : { subjectId: stopSubject, reason: stopReason },
+            turnedDown,
           }),
-    [checklist, held, lastShown, adding, stopSubject, stopReason],
+    [checklist, held, lastShown, adding, stopSubject, stopReason, turnedDown],
   );
 
   // The page's own statuses become the last known ones the moment it cannot be read.
