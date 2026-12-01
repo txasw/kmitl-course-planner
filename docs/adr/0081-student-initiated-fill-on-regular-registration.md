@@ -80,16 +80,16 @@ acknowledgement of the grade not announced dialog. Everything ADR-0078 forbids f
 forbidden: KCP never presses ดำเนินการต่อ, any confirm, ยืนยัน, ยกเลิกคิว, เปลี่ยน, ถอน, or anything
 of the summary, and never calls a registration write endpoint.
 
-**A build list of its own.** The observer and fill run on `#/registration` only on an exact pair
-of script names in `REGISTRATION_TESTED_BUILDS` in `lib/regis/hostContract.ts`, today
-`app.007fff85.js` beside `chunk-vendors.7ab4925e.js`, and only when the page's one app and one
-vendor script are that pair. Any other build is untested there, with the untested build sentence.
-The host check never runs on this page, so the build is never checking there, and a verdict the
-check gave on pre registration in the same document does not carry over. The gate takes the page
-it is asked about (`lib/regis/hostBuild.ts`), and an observer turned off for an untested build on
-one page reads the next page anew. The same `app.007fff85.js` reads as the recorded
-`app.a1e43722.js` part for part by `scripts/host-fingerprint.mjs`, so it joins the pre registration
-list and recorded table too.
+**A build list of its own.** The observer and fill run on `#/registration` only on an exact pair of
+script names in `REGISTRATION_TESTED_BUILDS` in `lib/regis/hostContract.ts`, today `app.007fff85.js`
+beside `chunk-vendors.7ab4925e.js`, and only when the page's one app and one vendor script are that
+pair. Any other build is untested there, with the untested build sentence. The host check never runs
+on this page, so the build is never checking there, and a verdict the check gave on pre registration
+in the same document does not carry over. (Superseded by the amendment of 2026-12-01, trust by the
+registration features.) The gate takes the page it is asked about (`lib/regis/hostBuild.ts`), and an
+observer turned off for an untested build on one page reads the next page anew. The same
+`app.007fff85.js` reads as the recorded `app.a1e43722.js` part for part by
+`scripts/host-fingerprint.mjs`, so it joins the pre registration list and recorded table too.
 
 **Recognition.** The reader and every resolver take the page they read. On pre registration the
 add card still needs the (ล่วงหน้า) span; on regular registration it needs a heading with no
@@ -121,8 +121,9 @@ there as on pre registration. The term line says KCP does not read the page when
 tested for that page or in a staff session.
 
 **Quiet mode.** Unchanged. On `#/registration` KCP sends no request of its own, the host check
-included, and the prepare action stays refused there. The only request a fill run causes is the
-page's own eligibility read, as on pre registration, and the tripwire counts it the same way.
+included, and the prepare action stays refused there. (Superseded by the amendment of 2026-12-01,
+trust by the registration features.) The only request a fill run causes is the page's own
+eligibility read, as on pre registration, and the tripwire counts it the same way.
 
 ## Alternatives
 
@@ -130,10 +131,10 @@ page's own eligibility read, as on pre registration, and the tripwire counts it 
   a write that takes effect at once and cannot be undone, the area has no local list to review
   before sending, and its confirm shares the local Add's classes.
 - **The host check on `#/registration`.** Rejected. The fingerprint's parts cover the
-  PreRegistration route and its components, not Registration, RegisAddSubject, or RegisComplete,
-  so a match would say nothing about this page, and the request would break quiet mode on the
-  busiest page of the term. Adding registration parts to the fingerprint is left for a later
-  review.
+  PreRegistration route and its components, not Registration, RegisAddSubject, or RegisComplete, so
+  a match would say nothing about this page, and the request would break quiet mode on the busiest
+  page of the term. Adding registration parts to the fingerprint is left for a later review.
+  (Superseded by the amendment of 2026-12-01, trust by the registration features.)
 - **The pre registration list on `#/registration`.** Rejected for the same reason: those builds
   were compared on the pre registration route only.
 - **Recognising the add card by the stepper, by colour, or with the span optional.** Rejected. A
@@ -153,7 +154,8 @@ page's own eligibility read, as on pre registration, and the tripwire counts it 
   a summary opened in a new visit shows each subject as still to add, with the same reason beside
   Add for me.
 - Any redeploy of the app script turns fill and the observer off on `#/registration` until a review
-  adds the new pair to the list, since no check runs there.
+  adds the new pair to the list, since no check runs there. (Superseded by the amendment of
+  2026-12-01, trust by the registration features.)
 - The observer health is now kept per page for an untested build, so moving between the two pages
   inside one document reads each anew.
 
@@ -163,14 +165,15 @@ Unit tests cover the gate per page (the tested pair, every other pair untested, 
 verdict that does not carry, the latch, no companion page), the reader on the replica rendered as
 the regular page (the add card, its dialogs, the summary with its term and each summary control
 alone, each page's markup read as the other), the observer health and store on the summary, the
-resolvers and the actuator on that page (the field, the selects, the Add, nothing on the summary
-in either layout, the area's green confirm never taken for the Add, a handle gone stale once
-anything of the summary shows), the engine filling there, stopping when the summary replaces the
-add card at the wait, choose, and add steps, starting nothing on the summary, and stopping at the
-regular confirm dialog, the run gate per route, the denylist labels of the summary and queue panel,
-the block order, and the helper copy. The debug specs serve the tested regular build: Add for me
-fills the add card and presses nothing else, the summary gets its reason, an untested build reads
-nothing, and no request, the host check included, is sent in any case.
+resolvers and the actuator on that page (the field, the selects, the Add, nothing on the summary in
+either layout, the area's green confirm never taken for the Add, a handle gone stale once anything
+of the summary shows), the engine filling there, stopping when the summary replaces the add card at
+the wait, choose, and add steps, starting nothing on the summary, and stopping at the regular
+confirm dialog, the run gate per route, the denylist labels of the summary and queue panel, the
+block order, and the helper copy. The debug specs serve the tested regular build: Add for me fills
+the add card and presses nothing else, the summary gets its reason, an untested build reads nothing,
+and no request, the host check included, is sent in any case. (Superseded by the amendment of
+2026-12-01, trust by the registration features.)
 
 ## Revisit triggers
 
@@ -195,8 +198,14 @@ parts that hold the shared API client class read differently for that one method
 
 **Context.** The decision above trusts a build on `#/registration` only by its exact script names,
 so every redeploy of the app script turns the observer and fill off on that page, including a
-redeploy that changes only staff pages. The owner ruled on 2026-12-01 not to block on the build
-name but to check the features KCP depends on there.
+redeploy that changes only staff pages, as the redeploy of the same morning did. The owner ruled on
+2026-12-01 not to block on the build name but to check the features KCP depends on there.
+
+**Superseded.** This amendment replaces these statements above, each marked where it stands: that
+the host check never runs on this page and the build is never checking there (A build list of its
+own), that KCP sends no request of its own on `#/registration`, the host check included (Quiet
+mode), the host check on `#/registration` as a rejected alternative, the consequence that any
+redeploy turns fill off there, and the test that no request is sent there in any case.
 
 **Decision.** The host check of ADR-0079 now runs on regular registration too, from a fingerprint
 of that page's own parts:
@@ -207,7 +216,7 @@ of that page's own parts:
   for the officer bypass, beside the parts both pages share: the header, the periods, the stepper,
   the flow chart, the pattern table, the subject dialog, the period check the route takes, the API
   client, every method that names a registration write endpoint, the store, the module setup with
-  the `/registration` route entry, and the labels. The labels part holds the value of every
+  the route entries for `/registration`, and the labels. The labels part holds the value of every
   message key these parts name, which includes the regular registration confirm title, the title
   of the area's confirm dialog, and the summary controls the observer matches.
 - **One verdict per page.** The worker fingerprints each page's parts on their own and compares
@@ -218,12 +227,25 @@ of that page's own parts:
 - **AddChangeDelete.** The host names two components AddChangeDelete, so the one the summary
   renders is found through the `components` option of RegisComplete, and its options must carry
   that name.
-- **Recorded.** `app.007fff85.js` and the saved `app.2ef67281.js` read the same in every
-  registration part and share one entry. The older builds were never saved for this page and
-  have no registration entry. The pre registration parts and their text did not change, so the
-  fingerprint version stays 5 and those entries stand; the worker's stored record moves to schema
-  version 2, since a version 1 entry kept one page alone. `REGISTRATION_TESTED_BUILDS` stays the
-  fast path, which sends nothing.
+- **The API classes.** A part reads an API class with its constructor and only the methods it
+  names, closed over the methods those name, and the request client class is a boundary like the
+  store (`fingerprint/apiClasses.ts`). Read in full, the class every add card holds made eight
+  registration parts read differently for the redeploy `app.5c472c25.js`, which changed only a
+  lookup the RegisX pages call. A change to a method a page calls still changes that page's part;
+  a change to a method no part names changes none, and `--prove` shows both on every saved bundle.
+- **The route entries.** The setup reads every route entry the router may take for the page's
+  path: one naming a page component, one whose path or alias is the path as the router compares
+  it, without case and with no trailing slash, and one whose path or alias is not a fixed path or
+  that has child routes, in table order. A new entry for `/registration` before or after the page's
+  own, or an alias of it on another entry, is a change; a staff route added anywhere is not.
+- **Recorded.** The fingerprint moves to version 6, and every saved bundle, the seven tested builds
+  from `app.454d9e95.js` to `app.5c472c25.js`, was printed and proven again, so every entry of both
+  pages is of version 6. `app.007fff85.js`, the saved `app.2ef67281.js`, and `app.5c472c25.js` read
+  the same in every registration part and share one entry; on pre registration `app.5c472c25.js`
+  joins the entry of `app.a1e43722.js`. The older builds were never tested on this page and have no
+  registration entry. The worker's stored record moves to schema version 2, since a version 1
+  entry kept one page alone, and a stored version 5 result is dropped and read again once.
+  `REGISTRATION_TESTED_BUILDS` stays the fast path, which sends nothing.
 - **The gate.** On `#/registration` the exact pair is tested at once. A pair beside a tested
   vendor script that is not that pair, one tested by name on pre registration included, is
   checking until the verdict for this build arrives, then tested only when the registration
@@ -232,13 +254,25 @@ of that page's own parts:
   or later than 45 seconds reads as a check that could not run, so checking always ends untested.
 - **The request.** The single host check request, a GET of the public app script once per build,
   kept in worker memory and storage, now also runs on `#/registration` (ADR-0075 amendment of the
-  same date). It asks the browser cache first, since the name carries a hash of the content.
-  Every other request KCP could start on its own there stays refused.
+  same date). A first read asks the browser cache first, since the name carries a hash of the
+  content; a read an hour after a failed one asks the host past the cache, since the cache may
+  hold the missing file or the page served in its place. Every other request KCP could start on
+  its own there stays refused.
 
 **Alternatives.** Keeping the exact name pair alone was rejected: it turns Add for me off on every
 redeploy, the staff only ones included, for the whole time a review takes. Trusting the build by
 DOM structure and labels alone, without the fingerprint, was rejected again: structure and labels
 cannot see a host change in what a button means, such as an Add whose handler now sends a write.
+Reading each API class in full was rejected: any change to any endpoint method, the staff ones
+included, would still turn Add for me off on both pages.
+
+**The quiet mode objection.** The decision above rejected the check here because the request would
+break quiet mode on the busiest page of the term. That load does not reach the registration
+service: the request is a GET of a static file from the host's script folder, never a registration
+endpoint, made at most once per new build per browser and kept in storage, so a student who
+returns or moves between the two pages sends nothing more. It is never sent for the exact
+registration pair, nor beside a vendor script that was not tested, it makes one attempt with no
+retry in the visit, and a failure waits an hour before a later visit tries again.
 
 **Consequences.** A KMITL redeploy that leaves every registration part as recorded keeps Add for
 me working on regular registration with one script read per new build per browser. A change to

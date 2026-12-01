@@ -397,31 +397,60 @@ ADR-0081, amendment of 2026-12-01, supersedes the amendment of 2026-11-30: the c
 `#/registration` too. `partIds.ts` lists the components of each companion page by role, and the
 fingerprint is one map of part hashes per page, each read with that page's components as its
 boundaries. The recorded table, the stored record, and the verdict are keyed by page, and a page
-is compared only with the builds recorded for it. The pre registration extraction and text did not
-change, which both saved bundles confirm, so the version stays 5. `scripts/host-fingerprint.mjs`
-prints each page's result, and each probe names the page whose part it must change; on both saved
-bundles every probe changes its part and every neutral edit changes none.
+is compared only with the builds recorded for it. `scripts/host-fingerprint.mjs` prints each
+page's result, and each probe names the page whose part it must change.
 
-| Registration part | 007fff85, 2ef67281 |
-| :---------------- | :----------------- |
-| route             | fbd71501           |
-| header            | d8ff3da2           |
-| periods           | 5f915084           |
-| panel             | 4f828cd3           |
-| addSubject        | 6bafddfc           |
-| patternTable      | 7b3d4fdf           |
-| subjectDialog     | e1deeec5           |
-| stepper           | 17a9a9ff           |
-| flowChart         | 7e71a8bc           |
-| complete          | ee2e125c           |
-| addChangeDelete   | f1bc5c17           |
-| queuePanel        | f70f3494           |
-| queueTable        | a7f82ac3           |
-| maintainDrop      | a9f83b3f           |
-| gradeDialog       | 7728052d           |
-| periodCheck       | bd0e9916           |
-| client            | c101a0af           |
-| writes            | 4566a4d6           |
-| store             | ebbcfaee           |
-| setup             | d68195fa           |
-| labels            | bf0600b5           |
+The same day the extraction moved to version 6 (ADR-0081, amendment of 2026-12-01, trust by the
+registration features). A part reads an API class with only the methods it names, so the redeploy
+`app.5c472c25.js`, which changed a lookup only the RegisX pages call, reads as the build before it
+on both pages; bindings are labelled by first use in each definition written; and the setup reads
+every route entry the router may take for the page's path. Every saved bundle was printed again,
+and `--prove` on all seven shows each probe changing its part, among them an added call in the
+API method each add card calls and a route entry or alias that shadows each page's path, and each
+neutral edit changing none, among them the same call added to a method no part names and a staff
+route added before each page's entry.
+
+| Pre registration part | 454d9e95, 020e81ed | a1e43722, ba450963, 2ef67281, 007fff85, 5c472c25 |
+| :-------------------- | :----------------- | :----------------------------------------------- |
+| route                 | aea1a748           | 01530351                                         |
+| header                | absent             | d8ff3da2                                         |
+| periods               | absent             | 55f2c057                                         |
+| panel                 | 3ec5626a           | 3ec5626a                                         |
+| addSubject            | 833c01da           | 833c01da                                         |
+| patternTable          | 3cb998ed           | 3cb998ed                                         |
+| subjectDialog         | 36234aad           | 36234aad                                         |
+| stepper               | 5185b5b9           | 5185b5b9                                         |
+| consent               | b2dc5d2b           | b2dc5d2b                                         |
+| flowChart             | 7e71a8bc           | 7e71a8bc                                         |
+| complete              | bb20f15b           | bb20f15b                                         |
+| gradeDialog           | 4905d809           | 4905d809                                         |
+| periodCheck           | absent             | 11dc237f                                         |
+| client                | 7d4d8b50           | 7d4d8b50                                         |
+| writes                | 4566a4d6           | 4566a4d6                                         |
+| store                 | 983e7bf3           | 983e7bf3                                         |
+| setup                 | be5b8b22           | be5b8b22                                         |
+| labels                | 33a230da           | a5a9e7fb                                         |
+
+| Registration part | 007fff85, 2ef67281, 5c472c25 |
+| :---------------- | :--------------------------- |
+| route             | 277f69c1                     |
+| header            | d8ff3da2                     |
+| periods           | 55f2c057                     |
+| panel             | 7cba5c77                     |
+| addSubject        | 8fc32da7                     |
+| patternTable      | 3cb998ed                     |
+| subjectDialog     | 36234aad                     |
+| stepper           | 5185b5b9                     |
+| flowChart         | 7e71a8bc                     |
+| complete          | 1e52c5f0                     |
+| addChangeDelete   | 7ff05b96                     |
+| queuePanel        | 341d8987                     |
+| queueTable        | 44b73a0b                     |
+| maintainDrop      | ae06519e                     |
+| gradeDialog       | 4905d809                     |
+| periodCheck       | 11dc237f                     |
+| client            | 7d4d8b50                     |
+| writes            | 4566a4d6                     |
+| store             | 983e7bf3                     |
+| setup             | 9b57fe11                     |
+| labels            | bf0600b5                     |

@@ -59,9 +59,9 @@
  * subject lookup that only the RegisX pages call, and dropped a required rule from a
  * staff configuration field. PreRegisAddSubject and RegisAddSubject still call the
  * unchanged lookup, and every component, host label, and write endpoint reference KCP
- * depends on reads the same. The five parts that hold the shared API client class read
- * differently for that one method, so the build has an entry of its own in
- * fingerprint/recorded.ts.
+ * depends on reads the same. Since fingerprint version 6 a part reads the shared API
+ * class with only the methods it names, so that method is in no part and the build
+ * shares the recorded entry of app.007fff85 on both pages (fingerprint/recorded.ts).
  *
  * Beside this list, the host check (ADR-0079) treats as tested a build whose vendor script
  * is one of these and whose app script reads, part by part, as one of these builds, by the
