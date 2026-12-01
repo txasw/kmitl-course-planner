@@ -13,10 +13,8 @@ import {
 } from './fingerprint';
 import { FINGERPRINT_PAGES, PART_IDS, pageParts } from './partIds';
 import { probePages } from './probeEdits';
-import { PROBES } from './probes';
+import { ALL_NEUTRAL_EDITS, PROBES } from './probes';
 import { RECORDED_BUILDS } from './recorded';
-import { NEUTRAL_EDITS } from './shellProbes';
-import { API_NEUTRAL_EDITS } from './apiProbes';
 
 // The replica bundle is KCP's own stand in for the host's app script, shaped as the
 // host's build emits it, with every part the companion depends on, on both companion
@@ -194,25 +192,13 @@ describe('fingerprintScript on the replica bundle', () => {
     },
   );
 
-  it.each(NEUTRAL_EDITS.map((edit) => [edit.id, edit] as const))(
-    'reads the same after the shell data edit %s',
+  it.each(ALL_NEUTRAL_EDITS.map((edit) => [edit.id, edit] as const))(
+    'reads the same after the neutral edit %s',
     async (_id, edit) => {
       const digests = await replicaDigests();
       const edited = await edit.apply(REPLICA, digests);
       expect(edited).not.toBeNull();
       expect(edited).not.toBe(REPLICA);
-      expect(await fingerprintScript(edited ?? '', digests)).toEqual(
-        await fingerprintScript(REPLICA, digests),
-      );
-    },
-  );
-
-  it.each(API_NEUTRAL_EDITS.map((edit) => [edit.id, edit] as const))(
-    'reads the same after the API method edit %s',
-    async (_id, edit) => {
-      const digests = await replicaDigests();
-      const edited = await edit.apply(REPLICA, digests);
-      expect(edited).toContain('kcpProbe');
       expect(await fingerprintScript(edited ?? '', digests)).toEqual(
         await fingerprintScript(REPLICA, digests),
       );

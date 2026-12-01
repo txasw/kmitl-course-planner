@@ -13,6 +13,12 @@ export const FINGERPRINT_PAGES = [
 
 export type FingerprintPage = (typeof FINGERPRINT_PAGES)[number];
 
+/** The host route path of each companion page, as the host's router table writes it. */
+export const PAGE_PATHS: Readonly<Record<FingerprintPage, string>> = {
+  preRegistration: '/pre_registration',
+  registration: '/registration',
+};
+
 /**
  * The page component parts, by the role each plays. A role names the component of that
  * role on the page being checked, so the route of pre registration and the route of

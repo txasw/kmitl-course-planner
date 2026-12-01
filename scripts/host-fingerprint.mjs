@@ -6,15 +6,13 @@
 // per page, the bundles grouped by identical fingerprints as entries for that table.
 // With --prove it also applies each synthetic edit in
 // src/lib/regis/fingerprint/probes.ts to every bundle and fails unless each edit changes
-// the part it is in on the page it names, and applies each neutral edit of the App shell
-// in src/lib/regis/fingerprint/shellProbes.ts and of the API classes in
-// src/lib/regis/fingerprint/apiProbes.ts and fails unless each changes no part of either
-// page. Run it on a new build after a review:
+// the part it is in on the page it names, and applies each neutral edit of the App
+// shell, the API classes, and the route table (ALL_NEUTRAL_EDITS in the same file) and
+// fails unless each changes no part of either page. Run it on a new build after a review:
 //
 //   node scripts/host-fingerprint.mjs [--prove] path/to/app.<hash>.js ...
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { API_NEUTRAL_EDITS } from '../src/lib/regis/fingerprint/apiProbes.ts';
 import {
   compareFingerprint,
   fingerprintScript,
@@ -25,9 +23,11 @@ import {
   pageParts,
 } from '../src/lib/regis/fingerprint/partIds.ts';
 import { probePages } from '../src/lib/regis/fingerprint/probeEdits.ts';
-import { PROBES } from '../src/lib/regis/fingerprint/probes.ts';
+import {
+  ALL_NEUTRAL_EDITS,
+  PROBES,
+} from '../src/lib/regis/fingerprint/probes.ts';
 import { RECORDED_BUILDS } from '../src/lib/regis/fingerprint/recorded.ts';
-import { NEUTRAL_EDITS } from '../src/lib/regis/fingerprint/shellProbes.ts';
 import { WRITE_DIGESTS } from '../src/lib/regis/fingerprint/writes.ts';
 
 const args = process.argv.slice(2);
@@ -103,7 +103,7 @@ for (const path of paths) {
       `  probe ${probe.id} (${probe.describe}): ${flips ? 'changes' : 'MISSED'} ${changed.join(', ')}`,
     );
   }
-  for (const edit of [...NEUTRAL_EDITS, ...API_NEUTRAL_EDITS]) {
+  for (const edit of ALL_NEUTRAL_EDITS) {
     const edited = await edit.apply(source, WRITE_DIGESTS);
     if (edited === null) {
       console.log(`  neutral ${edit.id}: no anchor in this bundle`);

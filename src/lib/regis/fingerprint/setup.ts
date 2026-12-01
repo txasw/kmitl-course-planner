@@ -7,8 +7,9 @@
 // drawer, and every top level declaration whose value does anything as it is made: one
 // that installs something for every component or route, or that makes a call, a `new`,
 // or a write outside the functions it defines (effects.ts). The router's route table and
-// its lists of route names are boundaries (routes.ts), and so are the drawer's menu and
-// its scoped style id (shell.ts).
+// its lists of route names are boundaries, save the entries that name a page component
+// or that the router may take for the page's path (routes.ts), and so are the drawer's
+// menu and its scoped style id (shell.ts).
 
 import { makesEffect, requireName, type EffectContext } from './effects.ts';
 import { clientSpan, storeNames, text } from './locate.ts';
@@ -243,13 +244,15 @@ export interface SetupRoots {
 /**
  * The spans the setup part reads: each top level statement, each top level declaration
  * that installs something as it is made, and each route entry that names one of the
- * page components KCP depends on, with the route table and the lists of route names it
- * leaves as boundaries, and the App shell's data literals it writes as one word each.
+ * page components KCP depends on or that the router may take for one of `paths`, with the
+ * route table and the lists of route names it leaves as boundaries, and the App shell's
+ * data literals it writes as one word each.
  */
 export function setupRoots(
   bundle: Bundle,
   module: ModuleScope,
   pages: ReadonlySet<string>,
+  paths: ReadonlySet<string> = new Set(),
 ): SetupRoots {
   const items = moduleItems(bundle, module);
   const variables = items.filter(
@@ -300,7 +303,7 @@ export function setupRoots(
         bound.set(at, { word: '@bound', end: at + 1 });
     }
   }
-  const routes = routeRoots(bundle, module, pages);
+  const routes = routeRoots(bundle, module, pages, paths);
   return {
     roots: [...roots, ...routes.roots],
     boundary: routes.boundary,
