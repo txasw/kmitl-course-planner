@@ -390,3 +390,38 @@ the parts here cover the PreRegistration route and its components and a match wo
 about the Registration route; a verdict the check gave on pre registration in the same document
 does not carry over, and the gate there is never checking. `app.007fff85.js` was fingerprinted
 with this script and matches the recorded `app.a1e43722.js` part for part, so it joins that entry.
+
+## Amendment, 2026-12-01: a fingerprint per companion page
+
+ADR-0081, amendment of 2026-12-01, supersedes the amendment of 2026-11-30: the check now runs on
+`#/registration` too. `partIds.ts` lists the components of each companion page by role, and the
+fingerprint is one map of part hashes per page, each read with that page's components as its
+boundaries. The recorded table, the stored record, and the verdict are keyed by page, and a page
+is compared only with the builds recorded for it. The pre registration extraction and text did not
+change, which both saved bundles confirm, so the version stays 5. `scripts/host-fingerprint.mjs`
+prints each page's result, and each probe names the page whose part it must change; on both saved
+bundles every probe changes its part and every neutral edit changes none.
+
+| Registration part | 007fff85, 2ef67281 |
+| :---------------- | :----------------- |
+| route             | fbd71501           |
+| header            | d8ff3da2           |
+| periods           | 5f915084           |
+| panel             | 4f828cd3           |
+| addSubject        | 6bafddfc           |
+| patternTable      | 7b3d4fdf           |
+| subjectDialog     | e1deeec5           |
+| stepper           | 17a9a9ff           |
+| flowChart         | 7e71a8bc           |
+| complete          | ee2e125c           |
+| addChangeDelete   | f1bc5c17           |
+| queuePanel        | f70f3494           |
+| queueTable        | a7f82ac3           |
+| maintainDrop      | a9f83b3f           |
+| gradeDialog       | 7728052d           |
+| periodCheck       | bd0e9916           |
+| client            | c101a0af           |
+| writes            | 4566a4d6           |
+| store             | ebbcfaee           |
+| setup             | d68195fa           |
+| labels            | bf0600b5           |

@@ -91,11 +91,14 @@ export const TESTED_BUILDS: readonly (readonly [string, string])[] = [
  * are the same; its heading has no (ล่วงหน้า) span, its seat cells read other fields, a
  * cooperative course guard can refuse a local add with a toast, and its confirm dialog has
  * a title of its own. Once the student has registered the page shows a summary with the
- * add, change, and withdraw area and the queue panel, where KCP never acts. The host check
- * never runs on this page, which stays quiet (ADR-0075), so a build is tested here only
- * by its exact names in this list. app.5c472c25, the redeploy of 2026-12-01, renders the
- * same Registration route, panel, add card, summary, and labels (see TESTED_BUILDS), so
- * it is tested here too.
+ * add, change, and withdraw area and the queue panel, where KCP never acts. app.5c472c25,
+ * the redeploy of 2026-12-01, renders the same Registration route, panel, add card,
+ * summary, and labels (see TESTED_BUILDS), so it is tested here too.
+ *
+ * Beside this list, the host check (ADR-0081, amendment of 2026-12-01, the feature check)
+ * treats as tested on this page a build whose vendor script is a tested one and whose app
+ * script reads, part by part of this page, as a build recorded for it in
+ * fingerprint/recorded.ts. This list stays the fast path, which sends nothing.
  */
 export const REGISTRATION_TESTED_BUILDS: readonly (readonly [
   string,
