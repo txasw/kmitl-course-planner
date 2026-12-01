@@ -34,6 +34,15 @@ describe('withoutRetry', () => {
     }
   });
 
+  it('leaves the host check as it is, since it makes one attempt by itself', () => {
+    const check: RequestMessage = {
+      type: 'regis/hostBuild',
+      app: 'app.c0ffee01.js',
+      vendors: 'chunk-vendors.7ab4925e.js',
+    };
+    expect(withoutRetry(check)).toBe(check);
+  });
+
   it('leaves a message that never reaches the network as it is', () => {
     const local: RequestMessage[] = [
       { type: 'teachTable/cancel', query },
@@ -65,6 +74,19 @@ describe('quietAwareSend', () => {
       type: 'teachTable/query',
       query,
     });
+  });
+
+  it('passes the host check through unchanged on a quiet page', async () => {
+    const inner = vi.fn(() => Promise.resolve(ok(null)));
+    // A mock cannot satisfy the generic send signature, so it is cast once here.
+    const send = quietAwareSend(inner as unknown as TypedSend, () => true);
+    const check = {
+      type: 'regis/hostBuild',
+      app: 'app.c0ffee01.js',
+      vendors: 'chunk-vendors.7ab4925e.js',
+    } as const;
+    await send(check);
+    expect(inner).toHaveBeenCalledWith(check);
   });
 });
 

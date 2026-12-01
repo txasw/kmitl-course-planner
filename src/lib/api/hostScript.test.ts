@@ -35,7 +35,7 @@ describe('hostScriptUrl', () => {
 });
 
 describe('fetchHostScript', () => {
-  it('reads the script with no cookie, no referrer, and no redirect', async () => {
+  it('reads the script with no cookie, no referrer, no redirect, and any cached copy', async () => {
     const env = envWith(new Response('var a=1;', { headers: JS }));
     expect(await fetchHostScript('app.0123abcd.js', env)).toEqual({
       kind: 'read',
@@ -46,6 +46,7 @@ describe('fetchHostScript', () => {
     expect(init).toMatchObject({
       method: 'GET',
       credentials: 'omit',
+      cache: 'force-cache',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
     });

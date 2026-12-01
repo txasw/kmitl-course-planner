@@ -3,7 +3,11 @@
 // the host's own script folder, and never takes an address from the page. It is one GET
 // of a public static file: no cookie or referrer is sent, a redirect is refused, and the
 // body is read as text up to a size bound and never evaluated. One attempt only, as on
-// every registration page (ADR-0075).
+// every registration page (ADR-0075), where it is the one request KCP starts on its own,
+// on pre registration and on regular registration alike (ADR-0081). The script's name
+// carries a hash of its content, so a copy of that name never goes stale: the request
+// takes any copy the browser's HTTP cache already holds, without asking the host whether
+// it changed, and reaches the host only when the cache has none.
 //
 // The outcome is read when the file arrived whole and is held to what it is; unreadable
 // when the host served a file KCP will not read, too large or not UTF-8, which the
@@ -81,6 +85,7 @@ export async function fetchHostScript(
     const response = await env.fetch(url, {
       method: 'GET',
       credentials: 'omit',
+      cache: 'force-cache',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
       signal: controller.signal,
