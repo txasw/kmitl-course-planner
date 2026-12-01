@@ -16,6 +16,7 @@ import { probePages } from './probeEdits';
 import { PROBES } from './probes';
 import { RECORDED_BUILDS } from './recorded';
 import { NEUTRAL_EDITS } from './shellProbes';
+import { API_NEUTRAL_EDITS } from './apiProbes';
 
 // The replica bundle is KCP's own stand in for the host's app script, shaped as the
 // host's build emits it, with every part the companion depends on, on both companion
@@ -206,6 +207,18 @@ describe('fingerprintScript on the replica bundle', () => {
     },
   );
 
+  it.each(API_NEUTRAL_EDITS.map((edit) => [edit.id, edit] as const))(
+    'reads the same after the API method edit %s',
+    async (_id, edit) => {
+      const digests = await replicaDigests();
+      const edited = await edit.apply(REPLICA, digests);
+      expect(edited).toContain('kcpProbe');
+      expect(await fingerprintScript(edited ?? '', digests)).toEqual(
+        await fingerprintScript(REPLICA, digests),
+      );
+    },
+  );
+
   it('has no fingerprint for a script it cannot read', async () => {
     expect(await fingerprintScript('var a="unclosed')).toBeNull();
     expect(await fingerprintScript('var a=1;')).toBeNull();
@@ -318,6 +331,6 @@ describe('RECORDED_BUILDS', () => {
   });
 
   it('is of the current fingerprint version', () => {
-    expect(FINGERPRINT_VERSION).toBe(5);
+    expect(FINGERPRINT_VERSION).toBe(6);
   });
 });

@@ -143,7 +143,10 @@ export function moduleOf(bundle: Bundle, index: number): ModuleScope | null {
 /** A name a part reaches: the part it belongs to, or nothing to follow. */
 export type Boundary = ReadonlyMap<string, string>;
 
-/** The word a run of tokens is written as, and the index just past the run. */
+/**
+ * The word a run of tokens is written as, and the index just past the run. An empty word
+ * writes nothing, so the run reads as if it were not there (apiClasses.ts).
+ */
 export interface Replacement {
   word: string;
   end: number;
@@ -204,17 +207,27 @@ export function canonicalText(
       scope.end,
     );
     const words: string[] = label === '' ? [] : [`${label}=`];
+    // Bindings are labelled by their first use in what is written, so a run a replacement
+    // leaves out shifts no label after it.
+    const bindings = new Map<number, string>();
+    const bindingLabel = (id: number): string => {
+      const known = bindings.get(id);
+      if (known !== undefined) return known;
+      const fresh = `v${String(bindings.size)}`;
+      bindings.set(id, fresh);
+      return fresh;
+    };
     for (let index = span.start; index < span.end; index += 1) {
       const token = bundle.tokens[index];
       if (token === undefined) break;
       const replaced = replacements?.get(index);
       if (replaced !== undefined && replaced.end <= span.end) {
-        words.push(replaced.word);
+        if (replaced.word !== '') words.push(replaced.word);
         index = replaced.end - 1;
         continue;
       }
       const role = table.role(index);
-      if (role.kind === 'binding') words.push(`v${String(role.id)}`);
+      if (role.kind === 'binding') words.push(bindingLabel(role.id));
       else if (role.kind === 'free') {
         // A free name the module does not define is a global or a parameter of the
         // bundle's wrapper, whose letters the build keeps, so it is written as written,

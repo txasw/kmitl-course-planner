@@ -7,12 +7,14 @@
 // With --prove it also applies each synthetic edit in
 // src/lib/regis/fingerprint/probes.ts to every bundle and fails unless each edit changes
 // the part it is in on the page it names, and applies each neutral edit of the App shell
-// in src/lib/regis/fingerprint/shellProbes.ts and fails unless each changes no part of
-// either page. Run it on a new build after a review:
+// in src/lib/regis/fingerprint/shellProbes.ts and of the API classes in
+// src/lib/regis/fingerprint/apiProbes.ts and fails unless each changes no part of either
+// page. Run it on a new build after a review:
 //
 //   node scripts/host-fingerprint.mjs [--prove] path/to/app.<hash>.js ...
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { API_NEUTRAL_EDITS } from '../src/lib/regis/fingerprint/apiProbes.ts';
 import {
   compareFingerprint,
   fingerprintScript,
@@ -101,7 +103,7 @@ for (const path of paths) {
       `  probe ${probe.id} (${probe.describe}): ${flips ? 'changes' : 'MISSED'} ${changed.join(', ')}`,
     );
   }
-  for (const edit of NEUTRAL_EDITS) {
+  for (const edit of [...NEUTRAL_EDITS, ...API_NEUTRAL_EDITS]) {
     const edited = await edit.apply(source, WRITE_DIGESTS);
     if (edited === null) {
       console.log(`  neutral ${edit.id}: no anchor in this bundle`);
