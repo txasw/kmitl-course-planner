@@ -68,10 +68,20 @@ describe('canPrepareInHelper', () => {
     expect(canPrepareInHelper({ ...offered, samePlan: false })).toBe(false);
   });
 
-  it('offers nothing on any route but pre registration', () => {
-    expect(canPrepareInHelper({ ...offered, route: 'registration' })).toBe(
+  it('offers the press on regular registration under the same guards', () => {
+    const registration = { ...offered, route: 'registration' } as const;
+    expect(canPrepareInHelper(registration)).toBe(true);
+    expect(canPrepareInHelper({ ...registration, confirmed: false })).toBe(
       false,
     );
+    expect(canPrepareInHelper({ ...registration, bar: null })).toBe(false);
+    expect(canPrepareInHelper({ ...registration, bar: 'stale' })).toBe(false);
+    expect(canPrepareInHelper({ ...registration, samePlan: false })).toBe(
+      false,
+    );
+  });
+
+  it('offers nothing off the two companion pages', () => {
     expect(canPrepareInHelper({ ...offered, route: null })).toBe(false);
   });
 });

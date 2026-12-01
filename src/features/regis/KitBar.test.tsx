@@ -31,8 +31,9 @@ import { RegisHelper } from './RegisHelper';
 import { regisStore } from './regisStore';
 
 // The helper's bar for a plan with nothing prepared: one line with the reason, and on the
-// pre registration page the press that prepares there, its progress with Cancel, and Add
-// for me held with its reason while it reads. The registration page offers no press.
+// pre registration and regular registration pages the press that prepares there, its
+// progress with Cancel, and Add for me held with its reason while it reads. A plan whose
+// term the page has not shown gets no press on either page.
 
 const COURSE = makeCourse({
   subjectId: '01476107',
@@ -123,23 +124,27 @@ describe('the kit bar', () => {
     expect(regisStore.getState().run.status).toBe('idle');
   });
 
-  it('offers no press on the registration page', () => {
+  it('offers Prepare data on the regular registration page too, on a press only', () => {
     const card = renderOn('#/registration');
-    expect(within(card).getByText('ยังไม่ได้เตรียมข้อมูล')).toBeVisible();
-    expect(
-      within(card).queryByRole('button', { name: 'เตรียมข้อมูล' }),
-    ).toBeNull();
+    expect(within(card).getAllByText('ยังไม่ได้เตรียมข้อมูล')).toHaveLength(1);
+    const prepare = within(card).getByRole('button', { name: 'เตรียมข้อมูล' });
+    // A press the browser did not make starts nothing.
+    fireEvent.click(prepare);
+    expect(sends).toBe(0);
+    expect(regisStore.getState().run.status).toBe('idle');
   });
 
-  it('offers no press for a plan of a term the page has not shown', () => {
-    hostStore.setState({ term: null, termWaitOver: true });
-    const card = renderOn('#/pre_registration');
-    expect(within(card).getByText('ยังไม่ได้เตรียมข้อมูล')).toBeVisible();
-    expect(card.querySelector('[data-helper-plan-term]')).not.toBeNull();
-    expect(
-      within(card).queryByRole('button', { name: 'เตรียมข้อมูล' }),
-    ).toBeNull();
-  });
+  for (const hash of ['#/pre_registration', '#/registration']) {
+    it(`offers no press on ${hash} for a plan of a term the page has not shown`, () => {
+      hostStore.setState({ term: null, termWaitOver: true });
+      const card = renderOn(hash);
+      expect(within(card).getByText('ยังไม่ได้เตรียมข้อมูล')).toBeVisible();
+      expect(card.querySelector('[data-helper-plan-term]')).not.toBeNull();
+      expect(
+        within(card).queryByRole('button', { name: 'เตรียมข้อมูล' }),
+      ).toBeNull();
+    });
+  }
 
   it('shows the progress with Cancel and holds Add for me while it reads', () => {
     const card = renderOn('#/pre_registration');
@@ -266,8 +271,23 @@ describe('the kit bar over data past the age limit', () => {
     expect(sends).toBe(0);
   });
 
-  it('says the data is older on regular registration and names where to prepare', () => {
+  it('offers to prepare again on regular registration, never to fill', () => {
     storeOldKit();
+    const card = renderOn('#/registration', plan);
+    const bar = card.querySelector('[data-kit-bar]');
+    expect(bar).toHaveAttribute('data-kit-bar', 'stale');
+    expect(bar).toHaveTextContent(BAR_HERE);
+    expect(
+      within(card).getByRole('button', { name: 'เตรียมอีกครั้ง' }),
+    ).toBeVisible();
+    expect(card.querySelector('[data-older-data]')).not.toBeNull();
+    expect(card.querySelector('[data-fill-press]')).toBeNull();
+    expect(sends).toBe(0);
+  });
+
+  it('names where to prepare when the page term was not read', () => {
+    storeOldKit();
+    hostStore.setState({ term: null, termWaitOver: true });
     const card = renderOn('#/registration', plan);
     const bar = card.querySelector('[data-kit-bar]');
     expect(bar).toHaveAttribute('data-kit-bar', 'stale');
@@ -277,7 +297,6 @@ describe('the kit bar over data past the age limit', () => {
     expect(
       within(card).queryByRole('button', { name: 'เตรียมอีกครั้ง' }),
     ).toBeNull();
-    expect(card.querySelector('[data-older-data]')).not.toBeNull();
     expect(card.querySelector('[data-fill-press]')).toBeNull();
     expect(sends).toBe(0);
   });
@@ -297,19 +316,25 @@ describe('the kit bar over data past the age limit', () => {
     expect(sends).toBe(0);
   });
 
-  it('names Prepare again in the planner prepare card, the press the checklist shows', () => {
-    storeOldKit();
-    renderOn('#/pre_registration', plan);
-    act(() => {
-      regisStore.getState().setReadinessOpen(true);
+  for (const hash of ['#/pre_registration', '#/registration']) {
+    it(`names Prepare again in the planner prepare card on ${hash}, the press the checklist shows`, () => {
+      storeOldKit();
+      renderOn(hash, plan);
+      act(() => {
+        regisStore.getState().setReadinessOpen(true);
+      });
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent(
+        'หน้านี้เตรียมข้อมูลได้จากเช็กลิสต์ ปิดตารางแล้วกด เตรียมอีกครั้ง ในเช็กลิสต์',
+      );
+      // The card's own press stays held: only the helper prepares on this page.
+      expect(
+        within(dialog).getByRole('button', { name: 'เตรียมอีกครั้ง' }),
+      ).toBeDisabled();
+      act(() => {
+        regisStore.getState().setReadinessOpen(false);
+      });
+      expect(sends).toBe(0);
     });
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent(
-      'หน้านี้เตรียมข้อมูลได้จากเช็กลิสต์ ปิดตารางแล้วกด เตรียมอีกครั้ง ในเช็กลิสต์',
-    );
-    act(() => {
-      regisStore.getState().setReadinessOpen(false);
-    });
-    expect(sends).toBe(0);
-  });
+  }
 });

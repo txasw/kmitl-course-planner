@@ -2,9 +2,9 @@
 // through the gateway by subject id, one at a time with a short pause between reads and
 // no retry, then build and save the kit. It runs at a calm time: on the registration
 // pages it is refused before anything is sent, since those pages carry the registrar's
-// heaviest load, except the helper's own press on pre registration (prepareRefused). A
-// cancel stops between reads and aborts the read in flight
-// through the worker; a cancelled run and a run whose every read failed keep the
+// heaviest load, except the helper's own press on pre registration or regular
+// registration (prepareRefused). A cancel stops between reads and aborts the read in
+// flight through the worker; a cancelled run and a run whose every read failed keep the
 // previous kit.
 
 import type { NormalizedCatalog } from '@/lib/domain/normalize';

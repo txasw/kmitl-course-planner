@@ -622,7 +622,7 @@
   "regis.prepare": "Prepare for registration",
   "regis.prepareAgain": "Prepare again",
   "regis.prepareIntro": "KCP reads every section of the subjects in this plan once and keeps them in your browser, so nothing needs to load on registration day. Prepare at a quiet time. The data stays usable for 7 days.",
-  "regis.prepareRefused": "Preparing is not available on the registration pages. Open the course search page and prepare there.",
+  "regis.prepareRefused": "Preparing from the planner is not available on the registration pages. Open the course search page and prepare there.",
   "regis.prepareInline": "Prepare data",
   "regis.prepareFailedShort": "The data could not be read",
   "regis.prepareInHelper": "On this page, prepare from the checklist. Close the planner and press {press} in the checklist.",
