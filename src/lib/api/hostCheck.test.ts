@@ -180,6 +180,9 @@ describe('the host check', () => {
     advance(1);
     await check.check(pair);
     expect(fetch).toHaveBeenCalledTimes(2);
+    // The first read takes a cached copy; the retry asks the host past it.
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ cache: 'force-cache' });
+    expect(fetch.mock.calls[1]?.[1]).toMatchObject({ cache: 'no-cache' });
   });
 
   it('answers even when storage fails', async () => {

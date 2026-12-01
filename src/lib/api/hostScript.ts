@@ -5,9 +5,12 @@
 // body is read as text up to a size bound and never evaluated. One attempt only, as on
 // every registration page (ADR-0075), where it is the one request KCP starts on its own,
 // on pre registration and on regular registration alike (ADR-0081). The script's name
-// carries a hash of its content, so a copy of that name never goes stale: the request
+// carries a hash of its content, so a copy of that name never goes stale: a first read
 // takes any copy the browser's HTTP cache already holds, without asking the host whether
-// it changed, and reaches the host only when the cache has none.
+// it changed, and reaches the host only when the cache has none. A read after a failed
+// one asks the host instead, since what the cache holds for the name may be the missing
+// file or the page served in its place that made the first one fail; the host answers a
+// copy that is still current with a short not modified reply.
 //
 // The outcome is read when the file arrived whole and is held to what it is; unreadable
 // when the host served a file KCP will not read, too large or not UTF-8, which the
@@ -25,6 +28,11 @@ export const HOST_SCRIPT_MAX_BYTES = 8 * 1024 * 1024;
 
 /** How long the one attempt may take. */
 export const HOST_SCRIPT_TIMEOUT_MS = 20_000;
+
+/** Whether the read follows a failed one, which must not take a cached copy. */
+export interface HostScriptRead {
+  retry: boolean;
+}
 
 export type HostScriptOutcome =
   | { kind: 'read'; source: string }
@@ -74,6 +82,7 @@ async function readBounded(
 export async function fetchHostScript(
   name: string,
   env: Pick<GatewayEnv, 'fetch'>,
+  read: HostScriptRead = { retry: false },
 ): Promise<HostScriptOutcome> {
   const url = hostScriptUrl(name);
   if (url === null) return { kind: 'unreadable' };
@@ -85,7 +94,7 @@ export async function fetchHostScript(
     const response = await env.fetch(url, {
       method: 'GET',
       credentials: 'omit',
-      cache: 'force-cache',
+      cache: read.retry ? 'no-cache' : 'force-cache',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
       signal: controller.signal,
