@@ -282,10 +282,11 @@ wrong plan during a reload. Each finding is fixed as follows.
   registration from the helper's own press (`prepareRefused` in `lib/regis/route.ts`); the
   registration page, the first come page, offers no press and refuses (superseded by the amendment
   of 2026-12-01, prepare on regular registration), and the prepare card in the planner keeps
-  refusing on every registration page, on pre registration with a line that points to the helper. Owner ruling 2A, prepare at a calm time, stays the advice; this is the exception for a
-  student who would otherwise lose the window, which closes 2026-11-27 at 16:30. The reason now
-  shows once, in the bar, and the note under Add for me that repeated it is gone; the button points
-  at the bar's words.
+  refusing on every registration page, on pre registration with a line that points to the helper.
+  Owner ruling 2A, prepare at a calm time, stays the advice; this is the exception for a student who
+  would otherwise lose the window, which closes 2026-11-27 at 16:30. The reason now shows once, in
+  the bar, and the note under Add for me that repeated it is gone; the button points at the bar's
+  words.
 - **Tests.** Unit tests cover the plan pick before and after the term (pending, fallback, remembered
   hint, confirmed), the entry toast choice and schedule on the helper pages, the prepare route scope,
   press only start, and fill exclusion, the kit bar's states, and the narrow start. Debug specs
@@ -385,15 +386,15 @@ guards on fill that narrow it further.
   stale kit is now a separate, display only field (`staleKit`): the checklist shows its choices and
   other sections, the chosen section labelled as from older data, and the kit bar says the data is
   older than seven days. Where the bar offers Prepare again it says to prepare at a quiet time,
-  and where it offers no press, as on regular registration, it names the course search page
-  (regular registration offers the press since the amendment of 2026-12-01). The
-  fill input stays strictly fresh: `kit`, the one input `fillTarget` reads, stays null for a stale
-  kit, so a stale kit yields no fill target, and Add for me is blocked with its own reason,
-  `kitStale`, ahead of `noKit`. Under the kit bar the focused row reads the bar's words for that
-  reason, as it does for `noKit`, so the card gives one instruction; elsewhere, on list rows and in
-  the more menu, the reason says only that the data must be prepared again first. Prepare stays
-  refused on every registration route except the helper's own press on pre registration.
-  (Superseded by the amendment of 2026-12-01, prepare on regular registration.)
+  and where it offers no press, as on regular registration, it names the course search page (regular
+  registration offers the press since the amendment of 2026-12-01). The fill input stays strictly
+  fresh: `kit`, the one input `fillTarget` reads, stays null for a stale kit, so a stale kit yields
+  no fill target, and Add for me is blocked with its own reason, `kitStale`, ahead of `noKit`. Under
+  the kit bar the focused row reads the bar's words for that reason, as it does for `noKit`, so the
+  card gives one instruction; elsewhere, on list rows and in the more menu, the reason says only
+  that the data must be prepared again first. Prepare stays refused on every registration route
+  except the helper's own press on pre registration. (Superseded by the amendment of 2026-12-01,
+  prepare on regular registration.)
 - **Tests.** Unit tests cover the block order with the route first, the host check sending nothing
   on regular registration, the shared prepare predicate's negative cases, and a stale kit giving no
   fill target. A hand written replica of the regular registration page, modelled on the host build
