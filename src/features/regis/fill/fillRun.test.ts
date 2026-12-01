@@ -132,10 +132,32 @@ describe('startFill', () => {
     expect(runFill).not.toHaveBeenCalled();
   });
 
-  it('carries no host check verdict to regular registration', async () => {
+  it('runs on regular registration on a new build whose registration parts the check verified', async () => {
     scripts(NEW);
     buildCheckStore.setState({
-      check: { key: NEW_KEY, verdict: everyPage({ status: 'verified' }) },
+      check: {
+        key: NEW_KEY,
+        verdict: {
+          preRegistration: { status: 'mismatch', parts: ['consent'] },
+          registration: { status: 'verified' },
+        },
+      },
+    });
+    window.location.hash = '#/registration';
+    await startFill(press(), request);
+    expect(fillStore.getState().run).toEqual({ status: 'done', filled: 0 });
+  });
+
+  it('carries no pre registration verdict to regular registration', async () => {
+    scripts(NEW);
+    buildCheckStore.setState({
+      check: {
+        key: NEW_KEY,
+        verdict: {
+          preRegistration: { status: 'verified' },
+          registration: { status: 'mismatch', parts: ['complete'] },
+        },
+      },
     });
     window.location.hash = '#/registration';
     await startFill(press(), request);
@@ -146,13 +168,13 @@ describe('startFill', () => {
     expect(runFill).not.toHaveBeenCalled();
   });
 
-  it('keeps a build tested on pre registration only off on regular registration', async () => {
+  it('holds a build tested by name on pre registration alone until the check answers for regular registration', async () => {
     scripts(TESTED);
     window.location.hash = '#/registration';
     await startFill(press(), request);
     expect(fillStore.getState().run).toMatchObject({
       status: 'stopped',
-      reason: 'untestedBuild',
+      reason: 'checking',
     });
     expect(runFill).not.toHaveBeenCalled();
   });

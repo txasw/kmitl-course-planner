@@ -1,16 +1,16 @@
 // Whether the observer and fill may run on the host build this page loaded (ADR-0078,
-// ADR-0079, ADR-0081). The answer is per companion page. On pre registration a build is
-// tested when its script names are an exact tested pair, or when the worker's host check
-// found every part of its app script equal to a tested build's beside a tested vendor
-// script. Until the check answers, the build is checking: the observer waits and fill
-// stays off with a sentence of its own, since the answer may turn it on in a moment. On
-// regular registration the host check never runs, so a build is tested there only by an
-// exact pair of that page's own list, and never checking; a verdict the check gave on
-// pre registration in the same document does not carry over. Any other build is
-// untested, since structure and labels alone cannot see a host change in what a button
-// means. An actuator refusal latches fill off for the build it happened on, kept by the
-// build's script names, which are public, until an extension update ships a newer
-// allowlist.
+// ADR-0079, ADR-0081). The answer is per companion page, and each page trusts a build
+// only for itself. A build is tested on a page when its script names are an exact tested
+// pair of that page, or when the worker's host check found every part that page depends
+// on equal to a build tested there, beside a tested vendor script. Until the check
+// answers for this build, the build is checking: the observer waits and fill stays off
+// with a sentence of its own, since the answer may turn it on in a moment. The verdict
+// carries one result per page, so a build the check verified for pre registration in the
+// same document is read for regular registration by that page's own result, and the
+// reverse. Any other build is untested, since structure and labels alone cannot see a
+// host change in what a button means. An actuator refusal latches fill off for the build
+// it happened on, kept by the build's script names, which are public, until an
+// extension update ships a newer allowlist.
 
 import type { CompanionRoute } from '../routing/registrationRoute';
 import { isTrusted, type HostBuildVerdict } from './buildVerdict';
@@ -38,11 +38,19 @@ export function buildKey(names: readonly string[]): string | null {
   return own.length === 0 ? null : own.sort().join(' ');
 }
 
+/** Whether the build's names are an exact pair tested on this page. */
+function isTestedOn(names: readonly string[], page: CompanionRoute): boolean {
+  return page === 'registration'
+    ? isTestedRegistrationBuild(names)
+    : isTestedBuild(names);
+}
+
 /** Whether the page's build needs the worker's host check, and for which pair. */
 export function checkablePair(
   names: readonly string[],
+  page: CompanionRoute,
 ): { app: string; vendors: string } | null {
-  if (isTestedBuild(names)) return null;
+  if (isTestedOn(names, page)) return null;
   const pair = hostPair(names);
   return pair !== null && isTestedVendor(pair.vendors) ? pair : null;
 }
@@ -54,11 +62,8 @@ export function buildTrust(
   page: CompanionRoute | null,
 ): BuildTrust {
   if (page === null) return 'untested';
-  if (page === 'registration') {
-    return isTestedRegistrationBuild(names) ? 'tested' : 'untested';
-  }
-  if (isTestedBuild(names)) return 'tested';
-  if (checkablePair(names) === null) return 'untested';
+  if (isTestedOn(names, page)) return 'tested';
+  if (checkablePair(names, page) === null) return 'untested';
   if (check?.key !== buildKey(names) || check.verdict === null) {
     return 'checking';
   }

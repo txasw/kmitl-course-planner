@@ -124,7 +124,7 @@ export function useShowCondition(subjectId: string | null): void {
 
 /**
  * Whether this host build allows fill on the page on screen: tested for that page, by
- * name or, on pre registration, by the host check, and with no refusal latched for it.
+ * name or by the host check's result for that page, and with no refusal latched for it.
  */
 export function useFillBuildGate(): StopReason | 'ok' {
   const latched = useStore(regisStore, (state) => state.fill.latched);
