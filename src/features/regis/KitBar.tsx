@@ -5,13 +5,13 @@
 // card runs, one subject at a time with a pause and no retry, through the background
 // gateway. While it reads, the line shows its progress and Cancel; a failed read says so
 // and offers the press again, which is the student's own, never a retry KCP makes. For a
-// plan the helper shows without having read the page term, the bar only says that
-// nothing is prepared. Data past the age limit is no fresh kit, so the same bar
-// says it is older than 7 days and offers to prepare again where a press is offered, or
-// names the course search page where none is; the checklist still shows the student's
-// choices from it as older data, and fill never reads it. While another plan prepares,
-// the press is held, with the reason on hover and, on a touch screen, in the error toast
-// a press shows.
+// plan the helper shows without having read the page term, and on the registered summary
+// where nothing reads a kit, the bar only says that nothing is prepared. Data past the age
+// limit is no fresh kit, so the same bar says it is older than 7 days and offers to
+// prepare again where a press is offered, or names the course search page where none is;
+// the checklist still shows the student's choices from it as older data, and fill never
+// reads it. While another plan prepares, the press is held, with the reason on hover and,
+// on a touch screen, in the error toast a press shows.
 
 import { useStore } from 'zustand';
 import { ClipboardList, LoaderCircle } from 'lucide-react';
@@ -57,6 +57,7 @@ export function KitBar({ model, t }: { model: HelperModel; t: Translate }) {
       confirmed: model.pick.kind === 'plan' && model.pick.confirmed,
       bar: model.bar,
       samePlan: true,
+      registered: model.registered,
     });
 
   if (running !== null) {

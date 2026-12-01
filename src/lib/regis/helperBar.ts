@@ -45,6 +45,11 @@ export interface PrepareHereFacts {
   bar: HelperBar | null;
   /** Whether the plan in question is the one the helper follows. */
   samePlan: boolean;
+  /**
+   * Whether the regular registration page shows its registered summary, where nothing
+   * reads a kit, since Add for me never runs there (ADR-0081).
+   */
+  registered: boolean;
 }
 
 /**
@@ -52,14 +57,16 @@ export interface PrepareHereFacts {
  * registration or regular registration, for a plan of the term read from the page, while
  * the helper shows its kit bar, and for the plan the helper follows. A fallback plan may
  * be of another term, and preparing it would read that term's subjects at the
- * registrar's busiest time. The helper's bar adds its own check that the planner's search
- * is connected.
+ * registrar's busiest time. The registered summary gets no press either: nothing there
+ * uses a kit, so its reads would only add load at that time. The helper's bar adds its
+ * own check that the planner's search is connected.
  */
 export function canPrepareInHelper(facts: PrepareHereFacts): boolean {
   return (
     facts.route !== null &&
     facts.confirmed &&
     facts.bar === 'kit' &&
-    facts.samePlan
+    facts.samePlan &&
+    !facts.registered
   );
 }
