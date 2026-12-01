@@ -657,7 +657,14 @@ down, from an earlier run or typed by the student, is emptied the same way befor
 is entered: either the page's own message names that id, or KCP marked it in an earlier run of the
 visit. A field holding anything else still stops the run with the field not empty.
 
+A refusal counts only when the page's message names the subject KCP entered, or when the card
+reads refused for it and no earlier message about it was up. The subject is marked before the field
+empties, so a stop while emptying keeps the mark, and a later stop that names no status of its own
+does not hide it. A press of Add for me on a turned down subject tries it again: its mark goes, and
+a field that still holds its id is emptied before it is entered anew. The page message the review
+found read as a refusal, the Thai practice clash, is now read as a clash.
+
 The stop reason for a refusal at the eligibility read is gone, since that answer no longer stops a
 run. Its sentence told the student to pick another section, which did not fit a refusal of the
-whole subject. A turned down subject now shows that the page turned it down, that the page's own
-message gives the reason, and that KCP went on, with the copy id button and no other action.
+whole subject. A turned down subject now says that the page turned it down, that the page's own
+message gives the reason, and that Add all for me skips it while Add for me tries it again.
