@@ -139,7 +139,9 @@ the features KCP depends on there (ADR-0081, amendment of the same date). The si
 request therefore runs on `#/registration` as it does on `#/pre_registration`, under the same
 bounds: a GET of the public app script by its exact name, once per new build per browser, kept in
 worker memory and storage, no cookie or referrer, never polled, and no registration endpoint. One
-verdict covers both pages, so moving between them sends nothing more. The request now asks the
-browser cache first, since the script's name carries a hash of its content. Every other request
-KCP could start on its own on these pages stays refused, and `quietMode.ts` passes the check
-through unchanged, since it makes one attempt by itself.
+verdict covers both pages, so moving between them sends nothing more. A first read asks the
+browser cache first, since the script's name carries a hash of its content; the one read an hour
+after a failed one asks the host past the cache, since the cache may hold the missing file or the
+page served in its place that made the first fail. Every other request KCP could start on its own
+on these pages stays refused, and `quietMode.ts` passes the check through unchanged, since it makes
+one attempt by itself.
