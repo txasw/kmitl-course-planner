@@ -133,12 +133,9 @@ export function deriveHelperStatuses(input: HelperInput): HelperStatuses {
   for (const row of checklist.rows) {
     const id = row.subjectId;
     const page = PAGE_STATUS[row.state];
-    const stopped =
-      stop?.subjectId === id
-        ? (STOP_STATUS[stop.reason] ?? 'todo')
-        : turnedDown.has(id)
-          ? 'refused'
-          : 'todo';
+    const mapped =
+      stop?.subjectId === id ? STOP_STATUS[stop.reason] : undefined;
+    const stopped = mapped ?? (turnedDown.has(id) ? 'refused' : 'todo');
     statuses[id] = sent
       ? page
       : adding === id

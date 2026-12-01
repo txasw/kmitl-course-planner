@@ -168,6 +168,17 @@ describe('deriveHelperStatuses', () => {
 });
 
 describe('a subject the host turned down in a run', () => {
+  it('stays turned down under a later stop that names no status', () => {
+    const list = checklist(row('A', 'notDone'));
+    expect(
+      derive({
+        list,
+        turnedDown: new Set(['A']),
+        stop: { subjectId: 'A', reason: 'stopped' },
+      }).statuses.A,
+    ).toBe('refused');
+  });
+
   it('reads as turned down until the page lists it', () => {
     const list = checklist(row('A', 'notDone'), row('B', 'added'));
     const turnedDown = new Set(['A', 'B']);

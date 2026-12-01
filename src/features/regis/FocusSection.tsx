@@ -248,10 +248,6 @@ export function FocusSection({
             listbox('end', (trigger) => (
               <PickOtherButton trigger={trigger} t={t} />
             ))
-          ) : status === 'refused' ? (
-            <p className="min-w-0 flex-1 self-center text-xs text-ink-soft">
-              {t('regis.turnedDown')}
-            </p>
           ) : block === null && plan !== null && kit !== null ? (
             <AddForMeButton
               row={row}
@@ -269,6 +265,11 @@ export function FocusSection({
             />
           )}
         </div>
+      ) : null}
+      {status === 'refused' && running?.subjectId !== id && !model.sent ? (
+        <p data-turned-down className="px-3 pb-3 text-xs text-ink-soft">
+          {t('regis.turnedDown')}
+        </p>
       ) : null}
       {needsAction(status) && block !== null && barId === null ? (
         <p

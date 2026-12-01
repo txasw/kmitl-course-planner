@@ -723,7 +723,7 @@
   "regis.step.3": "Press add",
   "regis.stepOf": "Step {n} of 3",
   "regis.pickOther": "Other section",
-  "regis.turnedDown": "The page turned this subject down. Its message gives the reason, and KCP went on to the next subject.",
+  "regis.turnedDown": "The page turned this subject down. Its message gives the reason. Add all for me skips it, and Add for me tries it again.",
   "regis.pickSection": "Pick a section",
   "regis.pickSectionFor": "Pick a section for {subjectId}",
   "regis.plan": "Plan",
