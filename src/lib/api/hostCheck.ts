@@ -11,7 +11,7 @@
 // while kept; a mismatch is kept as well, since the same name serves the same file, and
 // so is a script the reader could not read or faulted on. A request that did not
 // complete is kept with its time and tried again only on a visit an hour later, so
-// nothing polls the host. Any failure answers with a verdict that keeps
+// nothing polls the host; that read bypasses the browser's cached copy (hostScript.ts). Any failure answers with a verdict that keeps
 // fill off. The page's names reach the worker only as these two public file names.
 
 import {
@@ -74,8 +74,11 @@ export function createHostCheck(deps: HostCheckDeps): HostCheck {
     }
   }
 
-  async function readScript(app: string): Promise<HostCheckResult> {
-    const outcome = await fetchHostScript(app, deps.env);
+  async function readScript(
+    app: string,
+    retry: boolean,
+  ): Promise<HostCheckResult> {
+    const outcome = await fetchHostScript(app, deps.env, { retry });
     if (outcome.kind === 'unreadable') return { kind: 'unreadable' };
     if (outcome.kind === 'failed')
       return { kind: 'failed', at: deps.env.now() };
@@ -100,7 +103,7 @@ export function createHostCheck(deps: HostCheckDeps): HostCheck {
       memory.set(app, kept);
       return kept;
     }
-    const result = await readScript(app);
+    const result = await readScript(app, kept?.kind === 'failed');
     memory.set(app, result);
     await deps.repo.save(app, result).catch(() => undefined);
     return result;

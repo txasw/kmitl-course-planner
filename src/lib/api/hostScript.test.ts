@@ -52,6 +52,13 @@ describe('fetchHostScript', () => {
     });
   });
 
+  it('asks the host rather than the cache when it follows a failed read', async () => {
+    const env = envWith(new Response('var a=1;', { headers: JS }));
+    await fetchHostScript('app.0123abcd.js', env, { retry: true });
+    const [, init] = env.fetch.mock.calls[0] ?? [];
+    expect(init).toMatchObject({ cache: 'no-cache', credentials: 'omit' });
+  });
+
   it('fetches nothing for a name that is not an app script', async () => {
     const env = envWith(new Response('', { headers: JS }));
     expect(await fetchHostScript('app.js', env)).toEqual({
