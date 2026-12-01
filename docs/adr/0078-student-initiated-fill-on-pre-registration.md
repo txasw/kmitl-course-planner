@@ -635,3 +635,29 @@ subject id field in the add row of its card, since the summary's confirm carries
 classes; the regular registration confirm titles stop a run as the pre registration one does; and
 the registered summary ends a run at the first reading that finds it and is stale to the actuator
 in the same task as each event. The denylist adds the queue panel's waive label in both languages.
+
+## Amendment, 2026-12-01: a subject the host turns down
+
+On regular registration a student pressed Add all for me with a subject whose prerequisite they had
+not passed. The host turned the subject down at its eligibility read with a message, and the run
+stopped there as 3A asks. The field still held the turned down id, so the next press stopped at once
+with the field not empty, and the student had to clear the field by hand before KCP could go on.
+
+The owner ruled that a subject the host turns down at its eligibility read is the one exception to
+3A. KCP empties the field of that id, marks the subject as turned down for the rest of the visit,
+and goes on to the next subject in the same run. It never enters the turned down subject again in
+the run, and Add all for me no longer names it, since it is not still to add. Every other problem
+still ends the run at once.
+
+Emptying the field acts on the subject id field only, which the allowlist already holds. The
+actuator empties it only when it holds exactly the turned down id, with the same checks in the same
+task as any other event. An empty field makes the host send nothing, so the tripwire must count no
+request while the field empties, or the run stops. A field that already holds an id the host turned
+down, from an earlier run or typed by the student, is emptied the same way before the next subject
+is entered: either the page's own message names that id, or KCP marked it in an earlier run of the
+visit. A field holding anything else still stops the run with the field not empty.
+
+The stop reason for a refusal at the eligibility read is gone, since that answer no longer stops a
+run. Its sentence told the student to pick another section, which did not fit a refusal of the
+whole subject. A turned down subject now shows that the page turned it down, that the page's own
+message gives the reason, and that KCP went on, with the copy id button and no other action.
