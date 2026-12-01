@@ -178,6 +178,10 @@ interface RunOptions {
   turnedDown?: string[];
   /** The planned subjects the press names, all of them unless given. */
   only?: string[];
+  /** The page's request count, the field emptying counted as one when asked. */
+  requestOnClear?: boolean;
+  /** A page message that arrives at a step. */
+  toastAt?: { step: FillStep; toast: { kind: string; text: string } };
 }
 
 async function fill(specs: Spec[], options: RunOptions = {}) {
@@ -203,6 +207,11 @@ async function fill(specs: Spec[], options: RunOptions = {}) {
       if (step === options.stopAfter) stopped = true;
       if (step === options.confirmAt)
         replica?.set({ dialog: { kind: 'confirm' } });
+      if (step === options.toastAt?.step && replica !== null) {
+        replica.set({
+          toasts: [...replica.state.toasts, options.toastAt.toast],
+        });
+      }
     },
     onRefusal: () => {
       refusals += 1;
@@ -217,7 +226,17 @@ async function fill(specs: Spec[], options: RunOptions = {}) {
     ),
     conditionShownSince: () =>
       options.shownSince === undefined ? 0 : options.shownSince,
-    tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
+    tripwire: {
+      count: () =>
+        options.requestOnClear === true && replica !== null
+          ? replica.counters.reads +
+            (replica.state.toasts.length > 0 && replica.state.add.value === ''
+              ? 1
+              : 0)
+          : 0,
+      quiet: () => true,
+      stop: () => undefined,
+    },
     timing: {
       poll: 2,
       answer: 150,
@@ -458,6 +477,55 @@ describe('runFill', () => {
       });
       expect(outcome).toEqual({ status: 'done', filled: 1 });
       expect(page.state.list.map((row) => row.subjectId)).toEqual([A]);
+    });
+
+    // The subject is marked before the field empties, so a stop there keeps the mark.
+    it('stops when the page sends a request while the field empties', async () => {
+      const { outcome, turnedDown } = await fill([SINGLE], {
+        subjects: () => ({ [A]: { sections: [], refused: true } }),
+        requestOnClear: true,
+      });
+      expect(outcome).toMatchObject({
+        status: 'stopped',
+        reason: 'pageRequest',
+      });
+      expect(turnedDown).toEqual([A]);
+    });
+
+    it('takes no message about another subject as this one turned down', async () => {
+      const { outcome, turnedDown } = await fill([BEFORE, SINGLE], {
+        only: [A],
+        subjects: (catalog) => ({
+          ...catalog,
+          [A]: { sections: [], hang: true },
+        }),
+        toastAt: { step: 'wait', toast: { kind: 'refused', text: REFUSED } },
+      });
+      expect(outcome).toMatchObject({
+        status: 'stopped',
+        reason: 'notRecognised',
+      });
+      expect(turnedDown).toEqual([]);
+    });
+
+    it('tries a turned down subject again when the press names it', async () => {
+      const { outcome, turnedDown, page } = await fill([SINGLE], {
+        patch: {
+          add: { value: A },
+          toasts: [
+            {
+              kind: 'refused',
+              text: `มีข้อผิดพลาดสำหรับการลงวิชา: ${A}: ไม่สามารถลงทะเบียนรายวิชานี้ได้`,
+            },
+          ],
+        },
+        subjects: () => ({ [A]: { sections: [], refused: true } }),
+        turnedDown: [A],
+      });
+      expect(outcome).toEqual({ status: 'done', filled: 0 });
+      expect(turnedDown).toEqual([A]);
+      expect(page.counters.reads).toBe(1);
+      expect(page.state.add.value).toBe('');
     });
 
     it('leaves a planned id the host has not turned down', async () => {
