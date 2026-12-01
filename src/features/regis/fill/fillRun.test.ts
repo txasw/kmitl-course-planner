@@ -37,8 +37,8 @@ const TESTED = ['app.454d9e95.js', 'chunk-vendors.7ab4925e.js'];
 const REGULAR = ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'];
 const NEW = ['app.c0ffee01.js', 'chunk-vendors.7ab4925e.js'];
 const NEW_KEY = [...NEW].sort().join(' ');
-// Test only: the gate stops the run before any plan or kit field is read.
-const PLAN = {} as Plan;
+// Test only: a run with no subjects reads the plan's entries alone, and no kit field.
+const PLAN = { entries: [] } as unknown as Plan;
 const KIT = {} as RegistrationKit;
 const CLICK = { isTrusted: true, detail: 1, timeStamp: 1000 };
 

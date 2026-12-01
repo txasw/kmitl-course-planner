@@ -174,6 +174,10 @@ interface RunOptions {
   shownSince?: number | null;
   /** The step at which the student opens the host's confirm dialog. */
   confirmAt?: FillStep;
+  /** Subjects the host turned down earlier in the visit. */
+  turnedDown?: string[];
+  /** The planned subjects the press names, all of them unless given. */
+  only?: string[];
 }
 
 async function fill(specs: Spec[], options: RunOptions = {}) {
@@ -187,11 +191,11 @@ async function fill(specs: Spec[], options: RunOptions = {}) {
   const steps: { step: FillStep; prerequisites: readonly string[] }[] = [];
   let refusals = 0;
   let stopped = false;
+  const turnedDown: string[] = [];
   const deps: FillDeps = {
     doc: document,
     plan,
     kit,
-    targets,
     allowFull: new Set(options.allowFull ?? []),
     stopRequested: () => stopped,
     onStep: (_subject, step, prerequisites) => {
@@ -203,6 +207,14 @@ async function fill(specs: Spec[], options: RunOptions = {}) {
     onRefusal: () => {
       refusals += 1;
     },
+    onTurnedDown: (subjectId) => {
+      turnedDown.push(subjectId);
+    },
+    turnedDown: new Set(options.turnedDown ?? []),
+    targets: targets.filter(
+      (target) =>
+        options.only === undefined || options.only.includes(target.subjectId),
+    ),
     conditionShownSince: () =>
       options.shownSince === undefined ? 0 : options.shownSince,
     tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
@@ -215,7 +227,7 @@ async function fill(specs: Spec[], options: RunOptions = {}) {
     },
   };
   const outcome = await runFill(deps);
-  return { outcome, steps, refusals, page: replica };
+  return { outcome, steps, refusals, turnedDown, page: replica };
 }
 
 describe('runFill', () => {
@@ -277,6 +289,8 @@ describe('runFill', () => {
         stopRequested: () => false,
         onStep: () => undefined,
         onRefusal: () => undefined,
+        onTurnedDown: () => undefined,
+        turnedDown: new Set<string>(),
         conditionShownSince: () => 0,
         tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
         timing: {
@@ -380,6 +394,90 @@ describe('runFill', () => {
     expect(page.interactions()).toBe(0);
   });
 
+  describe('a subject the host turns down (owner ruling 2026-12-01)', () => {
+    const BEFORE: Spec = { ...SINGLE, id: B, day: 3 };
+    const REFUSED = `มีข้อผิดพลาดสำหรับการลงวิชา: ${B}: ไม่สามารถลงทะเบียนรายวิชานี้ได้`;
+
+    it('empties the field, marks the subject, and fills the next one', async () => {
+      const { outcome, turnedDown, page } = await fill(
+        [
+          { ...SINGLE, id: B, day: 3 },
+          { ...SINGLE, id: A },
+        ],
+        {
+          subjects: (catalog) => ({
+            ...catalog,
+            [B]: { sections: [], refused: true },
+          }),
+        },
+      );
+      expect(outcome).toEqual({ status: 'done', filled: 1 });
+      expect(turnedDown).toEqual([B]);
+      expect(page.state.list.map((row) => row.subjectId)).toEqual([A]);
+      expect(page.state.add.value).toBe('');
+      expect(page.counters.reads).toBe(2);
+      expect(page.counters.writes).toBe(0);
+    });
+
+    it('turns down a single subject and ends with nothing filled', async () => {
+      const { outcome, turnedDown, page } = await fill([SINGLE], {
+        subjects: () => ({ [A]: { sections: [], refused: true } }),
+      });
+      expect(outcome).toEqual({ status: 'done', filled: 0 });
+      expect(turnedDown).toEqual([A]);
+      expect(page.state.add.value).toBe('');
+      expect(page.counters.reads).toBe(1);
+    });
+
+    it('empties a field the host turned down before the run', async () => {
+      const { outcome, page } = await fill([BEFORE, SINGLE], {
+        only: [A],
+        patch: {
+          add: { value: B },
+          toasts: [{ kind: 'refused', text: REFUSED }],
+        },
+        subjects: (catalog) => ({
+          ...catalog,
+          [B]: { sections: [], refused: true },
+        }),
+      });
+      expect(outcome).toEqual({ status: 'done', filled: 1 });
+      expect(page.state.list.map((row) => row.subjectId)).toEqual([A]);
+      expect(page.counters.reads).toBe(1);
+    });
+
+    it('empties a turned down id whose message the student closed', async () => {
+      const { outcome, page } = await fill([BEFORE, SINGLE], {
+        only: [A],
+        patch: { add: { value: B } },
+        turnedDown: [B],
+        subjects: (catalog) => ({
+          ...catalog,
+          [B]: { sections: [], refused: true },
+        }),
+      });
+      expect(outcome).toEqual({ status: 'done', filled: 1 });
+      expect(page.state.list.map((row) => row.subjectId)).toEqual([A]);
+    });
+
+    it('leaves a planned id the host has not turned down', async () => {
+      const { outcome, page } = await fill([BEFORE, SINGLE], {
+        only: [A],
+        patch: { add: { value: B } },
+        subjects: (catalog) => ({
+          ...catalog,
+          [B]: { sections: [], refused: true },
+        }),
+      });
+      expect(outcome).toMatchObject({
+        status: 'stopped',
+        reason: 'fieldNotEmpty',
+      });
+      expect(page.state.add.value).toBe(B);
+      expect(page.interactions()).toBe(0);
+    });
+  });
+
   it('skips a subject the page already lists as planned', async () => {
     const { outcome, page } = await fill([SINGLE], {
       patch: { list: [{ subjectId: A, section: '1', kind: 'ท' }] },
@@ -389,11 +487,6 @@ describe('runFill', () => {
   });
 
   it.each([
-    [
-      'a refusal',
-      { subjects: () => ({ [A]: { sections: [], refused: true } }) },
-      'refused',
-    ],
     [
       'a host clash',
       {
@@ -542,6 +635,8 @@ describe('runFill', () => {
       stopRequested: () => false,
       onStep: () => undefined,
       onRefusal: () => undefined,
+      onTurnedDown: () => undefined,
+      turnedDown: new Set<string>(),
       conditionShownSince: () => 0,
       tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
       timing: {
@@ -592,6 +687,8 @@ describe('runFill', () => {
       stopRequested: () => false,
       onStep: () => undefined,
       onRefusal: () => undefined,
+      onTurnedDown: () => undefined,
+      turnedDown: new Set<string>(),
       conditionShownSince: () => 0,
       tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
       timing: {
@@ -638,6 +735,8 @@ describe('runFill', () => {
         stopRequested: () => false,
         onStep: () => undefined,
         onRefusal: () => undefined,
+        onTurnedDown: () => undefined,
+        turnedDown: new Set<string>(),
         conditionShownSince: () => 0,
         tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
         timing: {
@@ -677,6 +776,8 @@ describe('runFill', () => {
         if (step === 'choose') seen = 1;
       },
       onRefusal: () => undefined,
+      onTurnedDown: () => undefined,
+      turnedDown: new Set<string>(),
       conditionShownSince: () => 0,
       tripwire: { count: () => seen, quiet: () => true, stop: () => undefined },
       timing: {
@@ -721,6 +822,8 @@ describe('runFill on the route of app.a1e43722', () => {
       stopRequested: () => false,
       onStep,
       onRefusal: () => undefined,
+      onTurnedDown: () => undefined,
+      turnedDown: new Set<string>(),
       conditionShownSince: () => 0,
       tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
       timing: ROUTE_TIMING,
@@ -1244,6 +1347,8 @@ describe('runFill timing', () => {
           if (step === 'conditional') shownAt = Date.now();
         },
         onRefusal: () => undefined,
+        onTurnedDown: () => undefined,
+        turnedDown: new Set<string>(),
         conditionShownSince: () => shownAt,
         tripwire: startTripwire(Silent, {
           entries: () => before,
@@ -1374,6 +1479,8 @@ describe('runFill on the regular registration page', () => {
       stopRequested: () => false,
       onStep,
       onRefusal: () => undefined,
+      onTurnedDown: () => undefined,
+      turnedDown: new Set<string>(),
       conditionShownSince: () => 0,
       tripwire: { count: () => 0, quiet: () => true, stop: () => undefined },
       timing: REGULAR_TIMING,

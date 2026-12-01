@@ -9,6 +9,7 @@ import type { RegistrationKit } from '@/lib/regis/kitSchema';
 import { plannedSubjectId } from '@/lib/regis/plannedId';
 import {
   chooseOption,
+  clearSubjectId,
   enterSubjectId,
   openMenu,
   pressAcknowledge,
@@ -73,6 +74,16 @@ describe('the fill actuator', () => {
     expect(enterSubjectId(required(resolveField(document)), planned())).toBe(
       'stale',
     );
+    expect(page.counters.reads).toBe(0);
+  });
+
+  it('empties the field of the turned down id it holds, and of nothing else', () => {
+    const page = mount({ add: { value: ID } });
+    const field = required(resolveField(document));
+    expect(clearSubjectId(field, '01476106')).toBe('stale');
+    expect(page.state.add.value).toBe(ID);
+    expect(clearSubjectId(field, ID)).toBe('done');
+    expect(page.state.add.value).toBe('');
     expect(page.counters.reads).toBe(0);
   });
 
