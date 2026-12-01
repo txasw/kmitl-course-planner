@@ -51,6 +51,18 @@
  * setup and the labels included, so it joins that entry of fingerprint/recorded.ts and
  * this list, and the fast path covers it with no host check request.
  *
+ * app.5c472c25, served beside the same vendor bundle with a last modified time of
+ * 2026-12-01 at 04:14 GMT, was saved once and compared with app.007fff85 with its
+ * minified names normalised and by the host check's parts. The redeploy added a print
+ * action to the student payment page, a department column to a staff payment table, and
+ * an empty or failed answer fallback to getCanRegisterByStudentIdAndSubjectIdX, the
+ * subject lookup that only the RegisX pages call, and dropped a required rule from a
+ * staff configuration field. PreRegisAddSubject and RegisAddSubject still call the
+ * unchanged lookup, and every component, host label, and write endpoint reference KCP
+ * depends on reads the same. The five parts that hold the shared API client class read
+ * differently for that one method, so the build has an entry of its own in
+ * fingerprint/recorded.ts.
+ *
  * Beside this list, the host check (ADR-0079) treats as tested a build whose vendor script
  * is one of these and whose app script reads, part by part, as one of these builds, by the
  * fingerprints in fingerprint/recorded.ts. This list stays the fast path, which sends
@@ -63,6 +75,7 @@ export const TESTED_BUILDS: readonly (readonly [string, string])[] = [
   ['app.ba450963.js', 'chunk-vendors.7ab4925e.js'],
   ['app.2ef67281.js', 'chunk-vendors.7ab4925e.js'],
   ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'],
+  ['app.5c472c25.js', 'chunk-vendors.7ab4925e.js'],
 ];
 
 /**
@@ -80,12 +93,17 @@ export const TESTED_BUILDS: readonly (readonly [string, string])[] = [
  * a title of its own. Once the student has registered the page shows a summary with the
  * add, change, and withdraw area and the queue panel, where KCP never acts. The host check
  * never runs on this page, which stays quiet (ADR-0075), so a build is tested here only
- * by its exact names in this list.
+ * by its exact names in this list. app.5c472c25, the redeploy of 2026-12-01, renders the
+ * same Registration route, panel, add card, summary, and labels (see TESTED_BUILDS), so
+ * it is tested here too.
  */
 export const REGISTRATION_TESTED_BUILDS: readonly (readonly [
   string,
   string,
-])[] = [['app.007fff85.js', 'chunk-vendors.7ab4925e.js']];
+])[] = [
+  ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'],
+  ['app.5c472c25.js', 'chunk-vendors.7ab4925e.js'],
+];
 
 /** Host labels in Thai and English, matched by exact equality after trimming. */
 export const HOST_LABELS = {
