@@ -65,7 +65,7 @@ describe('installDebug', () => {
     expect(readHandle()).toBeDefined();
   });
 
-  it('records the replica build for the host check', () => {
+  it('records the replica build of each page for the host check', () => {
     const addRecorded = vi.fn();
     installDebug({
       extensionVersion: '0.0.0',

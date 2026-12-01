@@ -1,23 +1,40 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { buildCheckStore } from '@/features/regis/host/buildCheckStore';
 import { HostCheckDetail, hostCheckText } from './HostCheckDetail';
 
+beforeEach(() => {
+  window.location.hash = '#/pre_registration';
+});
+
 afterEach(() => {
   buildCheckStore.setState({ check: null });
+  window.location.hash = '';
 });
 
 describe('HostCheckDetail', () => {
-  it('names the parts that differ', () => {
+  it('names the parts that differ on the page on screen', () => {
     buildCheckStore.setState({
       check: {
         key: 'app.c0ffee01.js chunk-vendors.7ab4925e.js',
-        verdict: { status: 'mismatch', parts: ['addSubject', 'labels'] },
+        verdict: {
+          preRegistration: {
+            status: 'mismatch',
+            parts: ['addSubject', 'labels'],
+          },
+          registration: { status: 'mismatch', parts: ['complete'] },
+        },
       },
     });
-    render(<HostCheckDetail />);
+    const { unmount } = render(<HostCheckDetail />);
     expect(screen.getByTestId('kcp-host-check')).toHaveTextContent(
       'Host check: parts differ from the closest tested build: addSubject, labels',
+    );
+    unmount();
+    window.location.hash = '#/registration';
+    render(<HostCheckDetail />);
+    expect(screen.getByTestId('kcp-host-check')).toHaveTextContent(
+      'Host check: parts differ from the closest tested build: complete',
     );
   });
 

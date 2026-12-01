@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryStorage } from '../../../tests/support/memoryStorage';
+import { everyPage } from '../regis/buildVerdict';
+import type { RecordedBuilds } from '../regis/fingerprint/fingerprint';
 import { createHostCheckRepository } from '../storage/hostChecks';
 import { REPLICA_BUILD } from './debug/replicaBuild';
 import { HOST_CHECK_RETRY_MS, createHostCheck } from './hostCheck';
@@ -26,6 +28,14 @@ vi.mock('../regis/fingerprint/fingerprint', async (importOriginal) => {
 });
 
 const VENDORS = 'chunk-vendors.7ab4925e.js';
+const REPLICA_RECORDED: RecordedBuilds = {
+  preRegistration: [REPLICA_BUILD.preRegistration],
+  registration: [REPLICA_BUILD.registration],
+};
+const NOTHING_RECORDED: RecordedBuilds = {
+  preRegistration: [],
+  registration: [],
+};
 const NEW_APP = 'app.c0ffee01.js';
 const JS = { 'content-type': 'text/javascript' };
 
@@ -40,7 +50,7 @@ function setup(body: string | Error = REPLICA) {
   const check = createHostCheck({
     env: { fetch, now: () => now },
     repo: createHostCheckRepository(storage),
-    recorded: () => [REPLICA_BUILD],
+    recorded: () => REPLICA_RECORDED,
   });
   return {
     check,
@@ -53,19 +63,30 @@ function setup(body: string | Error = REPLICA) {
 }
 
 describe('the host check', () => {
-  it('trusts an exact tested pair without a request', async () => {
+  it('trusts a pair tested on both pages without a request', async () => {
+    const { check, fetch } = setup();
+    expect(
+      await check.check({ app: 'app.007fff85.js', vendors: VENDORS }),
+    ).toEqual(everyPage({ status: 'tested' }));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reads a pair tested on pre registration alone for regular registration', async () => {
     const { check, fetch } = setup();
     expect(
       await check.check({ app: 'app.ba450963.js', vendors: VENDORS }),
-    ).toEqual({ status: 'tested' });
-    expect(fetch).not.toHaveBeenCalled();
+    ).toEqual({
+      preRegistration: { status: 'tested' },
+      registration: { status: 'verified' },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an untested vendor script off without a request', async () => {
     const { check, fetch } = setup();
     expect(
       await check.check({ app: NEW_APP, vendors: 'chunk-vendors.00000000.js' }),
-    ).toEqual({ status: 'untestedVendor' });
+    ).toEqual(everyPage({ status: 'untestedVendor' }));
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -73,7 +94,7 @@ describe('the host check', () => {
     const { check, fetch } = setup();
     expect(
       await check.check({ app: '../app.c0ffee01.js', vendors: VENDORS }),
-    ).toEqual({ status: 'unreadable' });
+    ).toEqual(everyPage({ status: 'unreadable' }));
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -84,9 +105,9 @@ describe('the host check', () => {
       check.check(pair),
       check.check(pair),
     ]);
-    expect(first).toEqual({ status: 'verified' });
-    expect(second).toEqual({ status: 'verified' });
-    expect(await check.check(pair)).toEqual({ status: 'verified' });
+    expect(first).toEqual(everyPage({ status: 'verified' }));
+    expect(second).toEqual(everyPage({ status: 'verified' }));
+    expect(await check.check(pair)).toEqual(everyPage({ status: 'verified' }));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[0]).toBe(
       'https://regis.reg.kmitl.ac.th/js/app.c0ffee01.js',
@@ -100,11 +121,11 @@ describe('the host check', () => {
     const again = createHostCheck({
       env: { fetch, now: () => 2_000 },
       repo: createHostCheckRepository(first.storage),
-      recorded: () => [REPLICA_BUILD],
+      recorded: () => REPLICA_RECORDED,
     });
-    expect(await again.check({ app: NEW_APP, vendors: VENDORS })).toEqual({
-      status: 'verified',
-    });
+    expect(await again.check({ app: NEW_APP, vendors: VENDORS })).toEqual(
+      everyPage({ status: 'verified' }),
+    );
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -115,40 +136,46 @@ describe('the host check', () => {
     );
     const { check, fetch } = setup(changed);
     const pair = { app: NEW_APP, vendors: VENDORS };
-    expect(await check.check(pair)).toEqual({
-      status: 'mismatch',
-      parts: ['labels'],
-    });
-    expect(await check.check(pair)).toEqual({
-      status: 'mismatch',
-      parts: ['labels'],
-    });
+    expect(await check.check(pair)).toEqual(
+      everyPage({ status: 'mismatch', parts: ['labels'] }),
+    );
+    expect(await check.check(pair)).toEqual(
+      everyPage({ status: 'mismatch', parts: ['labels'] }),
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a script it cannot read off and does not read it again', async () => {
     const { check, fetch } = setup('var a="');
     const pair = { app: NEW_APP, vendors: VENDORS };
-    expect(await check.check(pair)).toEqual({ status: 'unreadable' });
-    expect(await check.check(pair)).toEqual({ status: 'unreadable' });
+    expect(await check.check(pair)).toEqual(
+      everyPage({ status: 'unreadable' }),
+    );
+    expect(await check.check(pair)).toEqual(
+      everyPage({ status: 'unreadable' }),
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a script the reader faults on as unreadable, never read again', async () => {
     const { check, fetch, advance } = setup(READER_FAULT);
     const pair = { app: NEW_APP, vendors: VENDORS };
-    expect(await check.check(pair)).toEqual({ status: 'unreadable' });
+    expect(await check.check(pair)).toEqual(
+      everyPage({ status: 'unreadable' }),
+    );
     advance(HOST_CHECK_RETRY_MS * 3);
-    expect(await check.check(pair)).toEqual({ status: 'unreadable' });
+    expect(await check.check(pair)).toEqual(
+      everyPage({ status: 'unreadable' }),
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('tries a failed request again only an hour later', async () => {
     const { check, fetch, advance } = setup(new TypeError('offline'));
     const pair = { app: NEW_APP, vendors: VENDORS };
-    expect(await check.check(pair)).toEqual({ status: 'failed' });
+    expect(await check.check(pair)).toEqual(everyPage({ status: 'failed' }));
     advance(HOST_CHECK_RETRY_MS - 1);
-    expect(await check.check(pair)).toEqual({ status: 'failed' });
+    expect(await check.check(pair)).toEqual(everyPage({ status: 'failed' }));
     expect(fetch).toHaveBeenCalledTimes(1);
     advance(1);
     await check.check(pair);
@@ -167,11 +194,11 @@ describe('the host check', () => {
     const check = createHostCheck({
       env: { fetch, now: () => 0 },
       repo: createHostCheckRepository(broken),
-      recorded: () => [REPLICA_BUILD],
+      recorded: () => REPLICA_RECORDED,
     });
-    expect(await check.check({ app: NEW_APP, vendors: VENDORS })).toEqual({
-      status: 'verified',
-    });
+    expect(await check.check({ app: NEW_APP, vendors: VENDORS })).toEqual(
+      everyPage({ status: 'verified' }),
+    );
   });
 
   it('keeps a new build off when nothing recorded matches it', async () => {
@@ -181,9 +208,79 @@ describe('the host check', () => {
     const check = createHostCheck({
       env: { fetch, now: () => 0 },
       repo: createHostCheckRepository(createMemoryStorage()),
-      recorded: () => [],
+      recorded: () => NOTHING_RECORDED,
     });
     const verdict = await check.check({ app: NEW_APP, vendors: VENDORS });
-    expect(verdict.status).toBe('mismatch');
+    expect(verdict.preRegistration.status).toBe('mismatch');
+    expect(verdict.registration.status).toBe('mismatch');
+  });
+
+  it('verifies regular registration and not pre registration when only a pre registration part changed', async () => {
+    const changed = REPLICA.replace(
+      'name:"PreRegisConfirmConsent"',
+      'name:"PreRegisConfirmConsent",kcpChange:1',
+    );
+    expect(changed).not.toBe(REPLICA);
+    const { check } = setup(changed);
+    expect(await check.check({ app: NEW_APP, vendors: VENDORS })).toEqual({
+      preRegistration: { status: 'mismatch', parts: ['consent'] },
+      registration: { status: 'verified' },
+    });
+  });
+
+  it('verifies pre registration and not regular registration when only a registration part changed', async () => {
+    const changed = REPLICA.replace(
+      'name:"RegisComplete"',
+      'name:"RegisComplete",kcpChange:1',
+    );
+    expect(changed).not.toBe(REPLICA);
+    const { check } = setup(changed);
+    expect(await check.check({ app: NEW_APP, vendors: VENDORS })).toEqual({
+      preRegistration: { status: 'verified' },
+      registration: { status: 'mismatch', parts: ['complete'] },
+    });
+  });
+
+  it('compares each page only with the builds recorded for that page', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(new Response(REPLICA, { headers: JS })),
+    );
+    const check = createHostCheck({
+      env: { fetch, now: () => 0 },
+      repo: createHostCheckRepository(createMemoryStorage()),
+      // The pre registration record under the registration page, and the reverse.
+      recorded: () => ({
+        preRegistration: [REPLICA_BUILD.registration],
+        registration: [REPLICA_BUILD.preRegistration],
+      }),
+    });
+    const verdict = await check.check({ app: NEW_APP, vendors: VENDORS });
+    expect(verdict.preRegistration.status).toBe('mismatch');
+    expect(verdict.registration.status).toBe('mismatch');
+  });
+
+  it('names a component one page lost and keeps the other page verified', async () => {
+    const without = REPLICA.replace('name:"Registration"', 'name:"Other"');
+    const { check } = setup(without);
+    // The route takes the period check, routes the page in the setup, and names labels.
+    expect(await check.check({ app: NEW_APP, vendors: VENDORS })).toEqual({
+      preRegistration: { status: 'verified' },
+      registration: {
+        status: 'mismatch',
+        parts: ['route', 'periodCheck', 'setup', 'labels'],
+      },
+    });
+  });
+
+  it('reads a page it cannot place at all as unreadable for that page alone', async () => {
+    const without = REPLICA.replace(
+      'name:"Registration"',
+      'name:"Other"',
+    ).replace('name:"RegisAddSubject"', 'name:"OtherCard"');
+    const { check } = setup(without);
+    expect(await check.check({ app: NEW_APP, vendors: VENDORS })).toEqual({
+      preRegistration: { status: 'verified' },
+      registration: { status: 'unreadable' },
+    });
   });
 });

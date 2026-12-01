@@ -186,9 +186,13 @@ describe('the setup and store parts on the replica bundle', () => {
     expect(edited).not.toBe(replica);
     const before = await fingerprintScript(replica);
     const after = await fingerprintScript(edited);
-    expect(after?.setup).not.toBe(before?.setup);
-    expect(after?.labels).toBe(before?.labels);
-    expect(after?.store).toBe(before?.store);
+    expect(after?.preRegistration?.setup).not.toBe(
+      before?.preRegistration?.setup,
+    );
+    expect(after?.preRegistration?.labels).toBe(
+      before?.preRegistration?.labels,
+    );
+    expect(after?.preRegistration?.store).toBe(before?.preRegistration?.store);
   });
 
   it('sees a store module that sends a request when a mutation runs', async () => {
@@ -199,7 +203,9 @@ describe('the setup and store parts on the replica bundle', () => {
     expect(edited).not.toBe(replica);
     const before = await fingerprintScript(replica);
     const after = await fingerprintScript(edited);
-    expect(after?.store).not.toBe(before?.store);
-    expect(after?.setup).toBe(before?.setup);
+    expect(after?.preRegistration?.store).not.toBe(
+      before?.preRegistration?.store,
+    );
+    expect(after?.preRegistration?.setup).toBe(before?.preRegistration?.setup);
   });
 });

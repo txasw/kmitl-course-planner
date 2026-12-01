@@ -1,20 +1,18 @@
-// Synthetic edits that prove each part's fingerprint sees a change in it (ADR-0079). Each
-// probe makes one small edit at a token it finds in a bundle: an added option on every
-// page component, a changed button handler and an added call in the add subject card, a
-// changed attribute in the grade not announced dialog, a changed interval in the period
-// check, a changed timeout in the API client, a changed write endpoint name, a plugin
-// and an action call added to the store, a statement and a global mixin added to what
-// the module runs as it loads, a document listener added inside a declaration, the pre
-// registration route moved, a changed label, and
-// the App shell probes of shellProbes.ts. scripts/host-fingerprint.mjs runs them, and
-// the shell's neutral edits, on the saved host bundles and the unit tests run them on
-// the replica bundle, so both check the same edits. Nothing here ships: the worker
-// imports none of it.
+// Synthetic edits that prove each part's fingerprint sees a change in it (ADR-0079,
+// ADR-0081). Each probe makes one small edit at a token it finds in a bundle and names
+// the page whose part must change, or every page: the page component edits of
+// pageProbes.ts, a changed interval in the period check, a changed timeout in the API
+// client, a changed write endpoint name, a plugin and an action call added to the store,
+// a statement and a global mixin added to what the module runs as it loads, a document
+// listener added inside a declaration, each page's route moved, a changed label of each
+// page, and the App shell probes of shellProbes.ts. scripts/host-fingerprint.mjs runs
+// them, and the shell's neutral edits, on the saved host bundles and the unit tests run
+// them on the replica bundle, so both check the same edits. Nothing here ships: the
+// worker imports none of it.
 
 import {
   catalogNames,
   clientSpan,
-  gradeDialogSpan,
   locateComponent,
   periodMixins,
   storeNames,
@@ -23,7 +21,8 @@ import {
 } from './locate.ts';
 import { catalogOpens, valueIndex } from './labels.ts';
 import { readBundle, type Bundle, type Span } from './module.ts';
-import { COMPONENT_PARTS, type PartId } from './partIds.ts';
+import { addSubjectOf, PAGE_PROBES } from './pageProbes.ts';
+import { PAGE_COMPONENTS, type FingerprintPage } from './partIds.ts';
 import { expressionEnd } from './scopes.ts';
 import { moduleItems, storeSpan } from './setup.ts';
 import { firstIn, insertAfter, replaceAt, type Probe } from './probeEdits.ts';
@@ -37,31 +36,13 @@ function storeOf(bundle: Bundle): Span | null {
 }
 
 function addSubject(bundle: Bundle) {
-  return locateComponent(bundle, COMPONENT_PARTS.addSubject);
+  return addSubjectOf(bundle, 'preRegistration');
 }
 
 /** A number token's text changed to another number. */
 function bumped(bundle: Bundle, index: number): string {
   return `${text(bundle, index)}1`;
 }
-
-const optionProbes: Probe[] = (
-  Object.entries(COMPONENT_PARTS) as [PartId, string][]
-).map(([part, name]) => ({
-  id: `option:${part}`,
-  part,
-  describe: `an added option on ${name}`,
-  apply: (source) => {
-    const bundle = readBundle(source);
-    const key = stringsOf(bundle, `"${name}"`).find(
-      (index) =>
-        text(bundle, index - 2) === 'name' && text(bundle, index - 1) === ':',
-    );
-    return key === undefined
-      ? null
-      : insertAfter(source, bundle, key, ',kcpProbe:1');
-  },
-}));
 
 /** The bundle with `effect` run in a comma expression in the first `var` declaration. */
 function inDeclaration(source: string, effect: string): string | null {
@@ -89,82 +70,79 @@ function inDeclaration(source: string, effect: string): string | null {
   );
 }
 
+/** The route path of each page, which a probe gives another path. */
+const ROUTE_PATHS: readonly [FingerprintPage, string][] = [
+  ['preRegistration', '/pre_registration'],
+  ['registration', '/registration'],
+];
+
+function routeProbe([page, path]: [FingerprintPage, string]): Probe {
+  return {
+    id: `route:setup:${page}`,
+    part: 'setup',
+    page,
+    describe: `the ${path} route given another path`,
+    apply: (source) => {
+      const bundle = readBundle(source);
+      const at = stringsOf(bundle, `"${path}"`).find(
+        (index) =>
+          text(bundle, index - 2) === 'path' && text(bundle, index - 1) === ':',
+      );
+      return at === undefined
+        ? null
+        : replaceAt(source, bundle, at, `"${path}_probe"`);
+    },
+  };
+}
+
+/**
+ * A label each page's labels part must see changed, by its message key: the English add
+ * button of pre registration, and the English title of the regular registration confirm.
+ */
+const LABEL_PROBES: readonly [FingerprintPage, string[], string][] = [
+  ['preRegistration', ['pre_regis_add_subject', 'add'], 'the add button'],
+  [
+    'registration',
+    ['regis_add_subject', 'one_time_registration'],
+    'the confirm title',
+  ],
+];
+
+function labelProbe([page, key, what]: [
+  FingerprintPage,
+  string[],
+  string,
+]): Probe {
+  return {
+    id: `label:labels:${page}`,
+    part: 'labels',
+    page,
+    describe: `a changed English label of ${what}`,
+    apply: (source) => {
+      const bundle = readBundle(source);
+      const component = addSubjectOf(bundle, page);
+      const catalogs =
+        component === null ? null : catalogNames(bundle, component.module);
+      if (component === null || catalogs === null) return null;
+      const [english] = catalogOpens(bundle, component.module, catalogs);
+      const value =
+        english === undefined ? -1 : valueIndex(bundle, english, key);
+      return replaceAt(source, bundle, value, '"Probe label"');
+    },
+  };
+}
+
 export const PROBES: readonly Probe[] = [
-  ...optionProbes,
-  {
-    id: 'handler:addSubject',
-    part: 'addSubject',
-    describe: 'a button of the add subject card calling another method',
-    apply: (source) => {
-      const bundle = readBundle(source);
-      const render = addSubject(bundle)?.render ?? null;
-      if (render === null) return null;
-      const click = firstIn(
-        render,
-        (index) =>
-          text(bundle, index) === 'click' && text(bundle, index + 1) === ':',
-      );
-      const call = firstIn(
-        { start: click + 1, end: render.end },
-        (index) =>
-          text(bundle, index - 1) === '.' && text(bundle, index + 1) === '(',
-      );
-      return click < 0 || call < 0
-        ? null
-        : replaceAt(source, bundle, call, `${text(bundle, call)}Probe`);
-    },
-  },
-  {
-    id: 'call:addSubject',
-    part: 'addSubject',
-    describe: 'an added call in a method of the add subject card',
-    apply: (source) => {
-      const bundle = readBundle(source);
-      const options = addSubject(bundle)?.options ?? null;
-      if (options === null) return null;
-      const methods = firstIn(
-        options,
-        (index) =>
-          text(bundle, index) === 'methods' && text(bundle, index + 1) === ':',
-      );
-      const body = firstIn(
-        { start: methods + 2, end: options.end },
-        (index) =>
-          text(bundle, index) === '{' && text(bundle, index - 1) === ')',
-      );
-      return methods < 0 || body < 0
-        ? null
-        : insertAfter(source, bundle, body, 'this.kcpProbe();');
-    },
-  },
-  {
-    id: 'attribute:gradeDialog',
-    part: 'gradeDialog',
-    describe: 'a changed attribute of the grade not announced dialog',
-    apply: (source) => {
-      const bundle = readBundle(source);
-      const render = addSubject(bundle)?.render ?? null;
-      const dialog = render === null ? null : gradeDialogSpan(bundle, render);
-      if (dialog === null) return null;
-      const value = firstIn(
-        dialog,
-        (index) => bundle.tokens[index]?.kind === 'string',
-      );
-      return replaceAt(
-        source,
-        bundle,
-        value,
-        `"${text(bundle, value).slice(1, -1)}probe"`,
-      );
-    },
-  },
+  ...PAGE_PROBES,
   {
     id: 'interval:periodCheck',
     part: 'periodCheck',
     describe: 'a changed number in the period check',
     apply: (source) => {
       const bundle = readBundle(source);
-      const route = locateComponent(bundle, COMPONENT_PARTS.route) ?? undefined;
+      const route =
+        locateComponent(bundle, PAGE_COMPONENTS.preRegistration.route) ??
+        undefined;
       const [mixin] = periodMixins(bundle, route);
       if (mixin === undefined) return null;
       const number = firstIn(
@@ -180,8 +158,8 @@ export const PROBES: readonly Probe[] = [
     describe: 'a changed number in the API client',
     apply: (source) => {
       const bundle = readBundle(source);
-      const route = locateComponent(bundle, COMPONENT_PARTS.addSubject);
-      const client = route === null ? null : clientSpan(bundle, route.module);
+      const card = addSubject(bundle);
+      const client = card === null ? null : clientSpan(bundle, card.module);
       if (client === null) return null;
       const number = firstIn(
         client,
@@ -275,38 +253,7 @@ export const PROBES: readonly Probe[] = [
         'document.addEventListener("click",function(){},!0)',
       ),
   },
-  {
-    id: 'route:setup',
-    part: 'setup',
-    describe: 'the pre registration route given another path',
-    apply: (source) => {
-      const bundle = readBundle(source);
-      const path = stringsOf(bundle, '"/pre_registration"').find(
-        (index) =>
-          text(bundle, index - 2) === 'path' && text(bundle, index - 1) === ':',
-      );
-      return path === undefined
-        ? null
-        : replaceAt(source, bundle, path, '"/pre_registration_probe"');
-    },
-  },
+  ...ROUTE_PATHS.map(routeProbe),
   ...SHELL_PROBES,
-  {
-    id: 'label:labels',
-    part: 'labels',
-    describe: 'a changed English label of the add button',
-    apply: (source) => {
-      const bundle = readBundle(source);
-      const component = addSubject(bundle);
-      const catalogs =
-        component === null ? null : catalogNames(bundle, component.module);
-      if (component === null || catalogs === null) return null;
-      const [english] = catalogOpens(bundle, component.module, catalogs);
-      const value =
-        english === undefined
-          ? -1
-          : valueIndex(bundle, english, ['pre_regis_add_subject', 'add']);
-      return replaceAt(source, bundle, value, '"Add probe"');
-    },
-  },
+  ...LABEL_PROBES.map(labelProbe),
 ];

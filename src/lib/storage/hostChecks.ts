@@ -1,15 +1,18 @@
 // The worker's record of the host app scripts it read for the host check (ADR-0079), in
 // storage.local under one key. Each entry is keyed by the script's public name, which
 // names its content, so what was read for a name holds for that name: the part
-// fingerprints, or that the script could not be read. A request that did not complete is
+// fingerprints of each companion page KCP could read in it (ADR-0081), or that the script
+// could not be read. A request that did not complete is
 // kept with its time, so a later visit retries only after a wait and the host is never
 // polled. Entries of another fingerprint version are ignored, since their hashes mean
 // something else. The record is a cache: a blob that fails its schema is dropped and the
-// next check reads the script again. It holds no student data.
+// next check reads the script again, as a record of schema version 1, which kept the pre
+// registration parts alone, is once regular registration has parts of its own. It holds
+// no student data.
 
 import { z } from 'zod';
 import { FINGERPRINT_VERSION } from '../regis/fingerprint/fingerprint';
-import { PART_IDS } from '../regis/fingerprint/partIds';
+import { FINGERPRINT_PAGES, PART_IDS } from '../regis/fingerprint/partIds';
 import { APP_SCRIPT_NAME } from '../regis/hostContract';
 import { createSerialQueue } from '../utils/serialQueue';
 import { HOST_CHECK_KEY } from './keys';
@@ -20,10 +23,12 @@ export const HOST_CHECK_LIMIT = 8;
 
 const hashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
+const fingerprintSchema = z.partialRecord(z.enum(PART_IDS), hashSchema);
+
 const resultSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('read'),
-    parts: z.partialRecord(z.enum(PART_IDS), hashSchema),
+    pages: z.partialRecord(z.enum(FINGERPRINT_PAGES), fingerprintSchema),
   }),
   z.object({ kind: z.literal('unreadable') }),
   z.object({ kind: z.literal('failed'), at: z.number().int().nonnegative() }),
@@ -36,7 +41,7 @@ const entrySchema = z.object({
 });
 
 const rootSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   entries: z.array(entrySchema).max(HOST_CHECK_LIMIT),
 });
 
@@ -73,7 +78,7 @@ export function createHostCheckRepository(
           { app, version: FINGERPRINT_VERSION, result },
           ...kept,
         ].slice(0, HOST_CHECK_LIMIT);
-        await adapter.set(HOST_CHECK_KEY, { schemaVersion: 1, entries: next });
+        await adapter.set(HOST_CHECK_KEY, { schemaVersion: 2, entries: next });
       }),
   };
 }

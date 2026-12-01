@@ -1,10 +1,13 @@
-// The parts of the host bundle the registration companion depends on, and the canonical
-// text of each (ADR-0079): the page components, the grade not announced dialog, the
-// period check, the API client, every method that names a registration write endpoint,
-// the store, the module setup, and the labels. The host's message catalogs, its store,
-// and each other part are boundaries: a part that reaches one names it and does not
-// follow it, so a change shows in the part it belongs to.
+// The parts of the host bundle the registration companion depends on on one companion
+// page, and the canonical text of each (ADR-0079, ADR-0081): the page's components, the
+// grade not announced dialog of its add card, the period check its route takes, the API
+// client, every method that names a registration write endpoint, the store, the module
+// setup, and the labels. The host's message catalogs, its store, and each other part of
+// the page are boundaries: a part that reaches one names it and does not follow it, so a
+// change shows in the part it belongs to. Each page is read on its own, so a change to a
+// component only the other page renders leaves this page's parts as they were.
 
+import { locateChild } from './children.ts';
 import {
   catalogNames,
   clientSpan,
@@ -22,7 +25,13 @@ import {
   type Bundle,
   type ModuleScope,
 } from './module.ts';
-import { COMPONENT_PARTS, type ComponentPart, type PartId } from './partIds.ts';
+import {
+  RENDERED_BY,
+  pageComponents,
+  type ComponentPart,
+  type FingerprintPage,
+  type PartId,
+} from './partIds.ts';
 import { setupBoundary, setupRoots, storeSpan } from './setup.ts';
 
 export interface LocatedParts {
@@ -34,21 +43,40 @@ export interface LocatedParts {
 }
 
 /**
- * The canonical text of every part KCP can find in the bundle, or null when the page
- * components do not share one module scope or the message catalogs cannot be told apart.
+ * The components of one page found in the bundle, by part: each by its name, or, for a
+ * part the host names more than once, through the part that renders it (RENDERED_BY).
+ */
+export function locatePageComponents(
+  bundle: Bundle,
+  page: FingerprintPage,
+): Map<ComponentPart, Component> {
+  const components = new Map<ComponentPart, Component>();
+  for (const [part, name] of pageComponents(page)) {
+    const parentPart = RENDERED_BY[page]?.[part];
+    const parent =
+      parentPart === undefined ? undefined : components.get(parentPart);
+    const found =
+      parentPart === undefined
+        ? locateComponent(bundle, name)
+        : parent === undefined
+          ? null
+          : locateChild(bundle, parent, name);
+    if (found !== null) components.set(part, found);
+  }
+  return components;
+}
+
+/**
+ * The canonical text of every part of one page KCP can find in the bundle, or null when
+ * the page's components do not share one module scope or the message catalogs cannot be
+ * told apart.
  */
 export function locateParts(
   bundle: Bundle,
   writes: readonly number[],
+  page: FingerprintPage,
 ): LocatedParts | null {
-  const components = new Map<ComponentPart, Component>();
-  for (const [part, name] of Object.entries(COMPONENT_PARTS) as [
-    ComponentPart,
-    string,
-  ][]) {
-    const found = locateComponent(bundle, name);
-    if (found !== null) components.set(part, found);
-  }
+  const components = locatePageComponents(bundle, page);
   const route = components.get('route') ?? components.get('addSubject');
   if (route === undefined) return null;
   const { module } = route;

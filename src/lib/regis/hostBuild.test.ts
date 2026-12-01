@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HostBuildVerdict } from './buildVerdict';
+import { everyPage, type PageVerdict } from './buildVerdict';
 import {
   buildKey,
   buildTrust,
@@ -13,8 +13,8 @@ const TESTED = [VENDORS, 'app.454d9e95.js'];
 const NEW = [VENDORS, 'app.c0ffee01.js'];
 const NEW_KEY = buildKey(NEW) ?? '';
 
-function answered(verdict: HostBuildVerdict, key = NEW_KEY): BuildCheck {
-  return { key, verdict };
+function answered(verdict: PageVerdict, key = NEW_KEY): BuildCheck {
+  return { key, verdict: everyPage(verdict) };
 }
 
 describe('fillGate', () => {
@@ -46,7 +46,7 @@ describe('fillGate', () => {
     ).toBe('checking');
   });
 
-  const OFF: HostBuildVerdict[] = [
+  const OFF: PageVerdict[] = [
     { status: 'mismatch', parts: ['labels'] },
     { status: 'unreadable' },
     { status: 'failed' },

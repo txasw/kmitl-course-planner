@@ -8,6 +8,7 @@
 // run, which keeps fill off with the untested build sentence.
 
 import { useEffect } from 'react';
+import { everyPage } from '@/lib/regis/buildVerdict';
 import { hostBuildReplySchema } from '@/lib/regis/protocol';
 import type { TypedSend } from '@/lib/messaging/sendTyped';
 import { buildKey, checkablePair } from '@/lib/regis/hostBuild';
@@ -34,7 +35,9 @@ export async function checkHostBuild(
   buildCheckStore.setState({
     check: {
       key,
-      verdict: reply.success ? reply.data.value : { status: 'failed' },
+      verdict: reply.success
+        ? reply.data.value
+        : everyPage({ status: 'failed' }),
     },
   });
 }

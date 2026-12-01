@@ -9,7 +9,7 @@
 
 import { locateComponent, text } from './locate.ts';
 import { readBundle, type Bundle } from './module.ts';
-import { COMPONENT_PARTS } from './partIds.ts';
+import { PAGE_COMPONENTS } from './partIds.ts';
 import {
   firstIn,
   insertAfter,
@@ -22,7 +22,8 @@ import { dataValue, propertyValue, shellComponents } from './shell.ts';
 /** A shell component of a bundle by the key the App registers it under. */
 function shellOf(bundle: Bundle, key: string) {
   const module =
-    locateComponent(bundle, COMPONENT_PARTS.addSubject)?.module ?? null;
+    locateComponent(bundle, PAGE_COMPONENTS.preRegistration.addSubject)
+      ?.module ?? null;
   if (module === null) return null;
   return (
     shellComponents(bundle, module).find(

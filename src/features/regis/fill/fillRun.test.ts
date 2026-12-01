@@ -4,6 +4,7 @@ import {
   type Replica,
 } from '../../../../tests/e2e/host/pre_registration/replica.js';
 import type { Plan } from '@/lib/domain/plan';
+import { everyPage } from '@/lib/regis/buildVerdict';
 import type { RegistrationKit } from '@/lib/regis/kitSchema';
 import { DEFAULT_FILL_SETTINGS } from '@/lib/storage/regis';
 import { uiStore } from '@/features/shell/uiStore';
@@ -94,15 +95,9 @@ describe('startFill', () => {
     scripts(NEW);
     for (const [verdict, reason] of [
       [null, 'checking'],
-      [{ status: 'mismatch', parts: ['labels'] }, 'untestedBuild'],
+      [everyPage({ status: 'mismatch', parts: ['labels'] }), 'untestedBuild'],
     ] as const) {
-      buildCheckStore.setState({
-        check: {
-          key: NEW_KEY,
-          verdict:
-            verdict === null ? null : { ...verdict, parts: [...verdict.parts] },
-        },
-      });
+      buildCheckStore.setState({ check: { key: NEW_KEY, verdict } });
       await startFill(press(), request);
       expect(fillStore.getState().run).toMatchObject({
         status: 'stopped',
@@ -114,7 +109,7 @@ describe('startFill', () => {
   it('runs on a new build the host check verified', async () => {
     scripts(NEW);
     buildCheckStore.setState({
-      check: { key: NEW_KEY, verdict: { status: 'verified' } },
+      check: { key: NEW_KEY, verdict: everyPage({ status: 'verified' }) },
     });
     await startFill(press(), request);
     expect(fillStore.getState().run).toEqual({ status: 'done', filled: 0 });
@@ -123,7 +118,7 @@ describe('startFill', () => {
   it('starts nothing off the two companion pages, even on a build the host check verified', async () => {
     scripts(NEW);
     buildCheckStore.setState({
-      check: { key: NEW_KEY, verdict: { status: 'verified' } },
+      check: { key: NEW_KEY, verdict: everyPage({ status: 'verified' }) },
     });
     for (const hash of [
       '#/teach_table_selector',
@@ -140,7 +135,7 @@ describe('startFill', () => {
   it('carries no host check verdict to regular registration', async () => {
     scripts(NEW);
     buildCheckStore.setState({
-      check: { key: NEW_KEY, verdict: { status: 'verified' } },
+      check: { key: NEW_KEY, verdict: everyPage({ status: 'verified' }) },
     });
     window.location.hash = '#/registration';
     await startFill(press(), request);

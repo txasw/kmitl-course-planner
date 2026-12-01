@@ -7,6 +7,7 @@ import {
   type MessageSender,
 } from './router';
 import type { RawFaculty } from '../domain/schemas';
+import { everyPage } from '../regis/buildVerdict';
 import {
   requestMessageSchema,
   type RequestMessage,
@@ -200,7 +201,7 @@ describe('createRouter over the core and the extension schema', () => {
           seen.push(message);
           return Promise.resolve({
             ok: true as const,
-            value: { status: 'tested' as const },
+            value: everyPage({ status: 'tested' }),
           });
         },
       },
@@ -208,7 +209,7 @@ describe('createRouter over the core and the extension schema', () => {
     });
     expect(await router(hostBuild, sender)).toEqual({
       ok: true,
-      value: { status: 'tested' },
+      value: everyPage({ status: 'tested' }),
     });
     expect(seen).toEqual([hostBuild]);
   });
