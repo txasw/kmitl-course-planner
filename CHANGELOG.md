@@ -1,5 +1,12 @@
 # kmitl-course-planner
 
+## 1.7.7
+
+### Patch Changes
+
+- be48690: Add for me on the registration page keeps working after a KMITL update that does not change the registration features. KCP now checks the parts of the registration page it reads or acts on, as it already does on the pre registration page, instead of turning Add for me off for every new version of the site.
+- 899bcfe: When the registration page turns a subject down, for example for a prerequisite you have not passed, Add for me now clears that subject from the page's field, marks it as turned down, and goes on to the next subject instead of stopping.
+
 ## 1.7.6
 
 ### Patch Changes
