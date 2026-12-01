@@ -4,7 +4,12 @@
 // next step. A wait ends as soon as the page changes into the answer it waits for, so a
 // run moves at the host's pace, not a clock's (the timing amendment of 2026-11-26). A
 // wait that reaches its ceiling is a stop, never a retry, and the first stop
-// ends the run (owner answer 3A). It sends no request of its own: the only request in a
+// ends the run (owner answer 3A). The one exception is the host turning a subject down
+// at its eligibility read (owner ruling of 2026-12-01): KCP empties the field of that id,
+// marks the subject as turned down, and goes on to the next subject, never entering the
+// turned down one again in the run. A field that still holds an id the host turned down,
+// from an earlier run or typed by the student, is emptied the same way before a subject
+// is entered. It sends no request of its own: the only request in a
 // run is the host's own eligibility read after the field is filled, which the tripwire
 // counts. The host's period check, which app.a1e43722 runs every 60 s and on a focus, is
 // left out of the count (owner ruling of 2026-11-26), and any other request stops the run
@@ -32,6 +37,7 @@ import {
 import { panelOf, readHostPage } from '../host/hostDom';
 import {
   chooseOption,
+  clearSubjectId,
   enterSubjectId,
   openMenu,
   pressAcknowledge,
@@ -114,6 +120,10 @@ export interface FillDeps {
   ) => void;
   /** Latch fill off for this host build after an actuator refusal. */
   onRefusal: () => void;
+  /** The host turned this subject down at its eligibility read, and the run went on. */
+  onTurnedDown: (subjectId: string) => void;
+  /** Subjects the host turned down earlier in this visit, whose id the field may hold. */
+  turnedDown: ReadonlySet<string>;
   /**
    * When KCP's own UI began showing this subject's condition, in the clock of `now`, or
    * null while it does not show it (owner answer 5B).
@@ -141,7 +151,12 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
   const hostPage = deps.page ?? 'preRegistration';
   const timing = deps.timing ?? FILL_TIMING;
   const now = deps.now ?? (() => Date.now());
-  const planned = new Set(deps.targets.map((target) => target.subjectId));
+  // The plan's subjects, so a field that holds one the host turned down is named even
+  // when the press does not name it.
+  const planned = new Set([
+    ...deps.plan.entries.map((entry) => entry.subjectId),
+    ...deps.targets.map((target) => target.subjectId),
+  ]);
   const sleep = (ms: number) =>
     new Promise<void>((resolve) => {
       setTimeout(resolve, ms);
@@ -342,6 +357,22 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
     }
   }
 
+  // Empties the field of an id the host turned down and waits for the card to read empty.
+  // An empty field makes the host send nothing, so any request meanwhile stops the run.
+  async function clearTurnedDown(subjectId: string): Promise<void> {
+    const before = tripwire.count();
+    await act(() => {
+      const field = resolveField(doc, hostPage);
+      return field === null ? null : clearSubjectId(field, subjectId);
+    });
+    await waitFor(
+      (seen) => (seen.card?.status === 'empty' ? true : null),
+      timing.settle,
+      'notRecognised',
+    );
+    if (tripwire.count() !== before) stop('pageRequest');
+  }
+
   async function fillOne(target: FillTarget): Promise<boolean> {
     if (!acted && !quieted) {
       if (!tripwire.quiet(timing.quiet)) await quietPage();
@@ -360,7 +391,17 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
     const resume =
       card?.status === 'offered' && card.subjectId === target.subjectId;
     if (!resume) {
-      if (card?.status !== 'empty') stop('fieldNotEmpty');
+      const held = card?.subjectId ?? null;
+      if (
+        held !== null &&
+        (card?.status === 'refused' ||
+          (card?.status === 'entered' && deps.turnedDown.has(held)))
+      ) {
+        await clearTurnedDown(held);
+        requests = tripwire.count();
+      } else if (card?.status !== 'empty') {
+        stop('fieldNotEmpty');
+      }
       deps.onStep(target.subjectId, 'enter', []);
       await act(() => {
         const field = resolveField(doc, hostPage);
@@ -382,8 +423,13 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
         'noAnswer',
       );
       if (tripwire.count() - requests > 1) stop('pageRequest');
-      if (answer !== 'offered') stop(answer);
       requests = tripwire.count();
+      if (answer === 'refused') {
+        await clearTurnedDown(target.subjectId);
+        deps.onTurnedDown(target.subjectId);
+        return false;
+      }
+      if (answer !== 'offered') stop(answer);
     }
     observation = read() ?? stop('notRecognised');
     if (observation.dialog?.kind === 'gradeNotAnnounced') {

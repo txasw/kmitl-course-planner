@@ -7,7 +7,9 @@
 // bound to the page address at the press, so a hash change, a surrogate session, a press
 // of Stop, the switch turned off, Hide on this page, the card collapsed to the launcher, or
 // the planner opening over the page ends it at the next step boundary, as Stop does. A refusal from the actuator latches
-// fill off for the build; nothing else here is stored.
+// fill off for the build; nothing else here is stored. The subjects the host turned down
+// at their eligibility read in this document's runs are held in memory, so the helper
+// marks them and a later run empties the field of such an id (owner ruling 2026-12-01).
 
 import { createStore } from 'zustand/vanilla';
 import type { Plan } from '@/lib/domain/plan';
@@ -50,10 +52,13 @@ export const fillStore = createStore<{
   stop: boolean;
   /** The subject whose condition KCP's card shows now, and since when (owner answer 5B). */
   shown: { subjectId: string; at: number } | null;
+  /** The subjects the host turned down at their eligibility read in a run. */
+  turnedDown: readonly string[];
 }>()(() => ({
   run: { status: 'idle' },
   stop: false,
   shown: null,
+  turnedDown: [],
 }));
 
 export function requestStop(): void {
@@ -165,6 +170,13 @@ export async function startFill(
           },
         });
       },
+      onTurnedDown: (subjectId) => {
+        const { turnedDown } = fillStore.getState();
+        if (!turnedDown.includes(subjectId)) {
+          fillStore.setState({ turnedDown: [...turnedDown, subjectId] });
+        }
+      },
+      turnedDown: new Set(fillStore.getState().turnedDown),
       onRefusal: () => {
         const key = buildKey(names);
         if (key !== null) regisStore.getState().latchBuild(key);

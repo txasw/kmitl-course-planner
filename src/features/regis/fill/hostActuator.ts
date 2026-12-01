@@ -3,7 +3,9 @@
 // subject id into the field and dispatches one input event, or clicks an activator, an
 // option, the add button, or the grade dialog's acknowledgement. It never sends a
 // keyboard event and never moves focus. Immediately before each event, in the same task,
-// it checks the card and the target again. A denied label or a forbidden container is a
+// it checks the card and the target again. It also empties the field of a subject id the
+// host turned down, and only when the field holds exactly that id, so the next subject can
+// be entered (owner ruling of 2026-12-01); an empty field sends no request. A denied label or a forbidden container is a
 // refusal, which ends the run and latches fill off for the build; a card that is busy, a
 // control that went stale or disabled, focus inside the card, or an unexpected dialog is
 // stale, which ends the run without a latch so the student can continue. On regular
@@ -92,6 +94,24 @@ export function enterSubjectId(
   }
   return act(control, 'field', () => {
     element.value = id.value;
+    return new Event('input', { bubbles: true });
+  });
+}
+
+/** Empty the field of a subject id the host turned down, and of nothing else. */
+export function clearSubjectId(
+  control: HostControl<'field'>,
+  subjectId: string,
+): Actuation {
+  const { element } = control;
+  if (
+    !(element instanceof HTMLInputElement) ||
+    element.value.trim() !== subjectId
+  ) {
+    return 'stale';
+  }
+  return act(control, 'field', () => {
+    element.value = '';
     return new Event('input', { bubbles: true });
   });
 }
