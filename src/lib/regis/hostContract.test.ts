@@ -214,7 +214,7 @@ describe('the page build pair', () => {
 });
 
 describe('the regular registration build list', () => {
-  it('holds the pair read on 2026-11-30 and nothing of the pre registration list', () => {
+  it('holds the pairs read since 2026-11-30 and nothing older', () => {
     expect(
       isTestedRegistrationBuild([
         'chunk-vendors.7ab4925e.js',
@@ -228,8 +228,15 @@ describe('the regular registration build list', () => {
         'chunk-vendors.7ab4925e.js',
       ]),
     ).toBe(false);
+    expect(
+      isTestedRegistrationBuild([
+        'app.5c472c25.js',
+        'chunk-vendors.7ab4925e.js',
+      ]),
+    ).toBe(true);
     expect(REGISTRATION_TESTED_BUILDS).toEqual([
       ['app.007fff85.js', 'chunk-vendors.7ab4925e.js'],
+      ['app.5c472c25.js', 'chunk-vendors.7ab4925e.js'],
     ]);
   });
 });

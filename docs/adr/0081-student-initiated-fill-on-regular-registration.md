@@ -177,3 +177,16 @@ nothing, and no request, the host check included, is sent in any case.
 The host redeploys its app or vendor script, the regular registration route changes its panels or
 states, the owner asks for the add, change, and withdraw period, or the fingerprint gains parts for
 the Registration route.
+
+## Amendment, 2026-12-01: the redeploy app.5c472c25
+
+The host redeployed its app script on 2026-12-01 at 04:14 GMT beside the same vendor script, so
+both pages read the build as untested and Add for me turned itself off, as designed. The script was
+saved once and compared with `app.007fff85.js` with its minified names normalised and by the host
+check's parts. The redeploy added a print action to the student payment page, a department column
+to a staff payment table, and a fallback for an empty or failed answer to the subject lookup that
+only the RegisX pages call, and dropped a required rule from a staff configuration field.
+`PreRegisAddSubject` and `RegisAddSubject` still call the unchanged lookup, and every component,
+host label, and write endpoint reference KCP depends on reads the same. The pair joins both tested
+lists, and its fingerprint joins `fingerprint/recorded.ts` as an entry of its own, since the five
+parts that hold the shared API client class read differently for that one method.
