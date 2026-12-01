@@ -131,3 +131,15 @@ this record are read by shared code. The route classifier named above as `lib/re
 now `lib/routing/registrationRoute.ts`, and quiet mode is now `lib/api/quietMode.ts`, each with its
 test beside it. The code and the policy are unchanged, and both files keep the lint guard that
 refuses any action on a host control.
+
+## Amendment, 2026-12-01: the host check on regular registration
+
+The owner ruled on 2026-12-01 that a build on `#/registration` is trusted by the fingerprint of
+the features KCP depends on there (ADR-0081, amendment of the same date). The single host check
+request therefore runs on `#/registration` as it does on `#/pre_registration`, under the same
+bounds: a GET of the public app script by its exact name, once per new build per browser, kept in
+worker memory and storage, no cookie or referrer, never polled, and no registration endpoint. One
+verdict covers both pages, so moving between them sends nothing more. The request now asks the
+browser cache first, since the script's name carries a hash of its content. Every other request
+KCP could start on its own on these pages stays refused, and `quietMode.ts` passes the check
+through unchanged, since it makes one attempt by itself.

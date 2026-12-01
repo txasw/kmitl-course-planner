@@ -190,3 +190,58 @@ only the RegisX pages call, and dropped a required rule from a staff configurati
 host label, and write endpoint reference KCP depends on reads the same. The pair joins both tested
 lists, and its fingerprint joins `fingerprint/recorded.ts` as an entry of its own, since the five
 parts that hold the shared API client class read differently for that one method.
+
+## Amendment, 2026-12-01: trust by the registration features, not the build name
+
+**Context.** The decision above trusts a build on `#/registration` only by its exact script names,
+so every redeploy of the app script turns the observer and fill off on that page, including a
+redeploy that changes only staff pages. The owner ruled on 2026-12-01 not to block on the build
+name but to check the features KCP depends on there.
+
+**Decision.** The host check of ADR-0079 now runs on regular registration too, from a fingerprint
+of that page's own parts:
+
+- **The parts.** The Registration route, RegistrationPanel, RegisAddSubject with the grade not
+  announced dialog inside it, RegisComplete, the AddChangeDelete area it renders, QueueTablePanel
+  and QueueTable, which the add card and the summary render, and RegisMD, which the panel renders
+  for the officer bypass, beside the parts both pages share: the header, the periods, the stepper,
+  the flow chart, the pattern table, the subject dialog, the period check the route takes, the API
+  client, every method that names a registration write endpoint, the store, the module setup with
+  the `/registration` route entry, and the labels. The labels part holds the value of every
+  message key these parts name, which includes the regular registration confirm title, the title
+  of the area's confirm dialog, and the summary controls the observer matches.
+- **One verdict per page.** The worker fingerprints each page's parts on their own and compares
+  each with the builds recorded for that page alone, so the verdict carries a result for pre
+  registration and a result for regular registration. A build verified for one page is never
+  trusted on the other. Checked against the saved bundles with `--prove`, an edit to a component
+  only one page renders changes only that page's parts.
+- **AddChangeDelete.** The host names two components AddChangeDelete, so the one the summary
+  renders is found through the `components` option of RegisComplete, and its options must carry
+  that name.
+- **Recorded.** `app.007fff85.js` and the saved `app.2ef67281.js` read the same in every
+  registration part and share one entry. The older builds were never saved for this page and
+  have no registration entry. The pre registration parts and their text did not change, so the
+  fingerprint version stays 5 and those entries stand; the worker's stored record moves to schema
+  version 2, since a version 1 entry kept one page alone. `REGISTRATION_TESTED_BUILDS` stays the
+  fast path, which sends nothing.
+- **The gate.** On `#/registration` the exact pair is tested at once. A pair beside a tested
+  vendor script that is not that pair, one tested by name on pre registration included, is
+  checking until the verdict for this build arrives, then tested only when the registration
+  result is verified. Any other build is untested. The block order is unchanged: another page,
+  then the registered summary, then checking or unavailable. A reply that is malformed, rejected,
+  or later than 45 seconds reads as a check that could not run, so checking always ends untested.
+- **The request.** The single host check request, a GET of the public app script once per build,
+  kept in worker memory and storage, now also runs on `#/registration` (ADR-0075 amendment of the
+  same date). It asks the browser cache first, since the name carries a hash of the content.
+  Every other request KCP could start on its own there stays refused.
+
+**Alternatives.** Keeping the exact name pair alone was rejected: it turns Add for me off on every
+redeploy, the staff only ones included, for the whole time a review takes. Trusting the build by
+DOM structure and labels alone, without the fingerprint, was rejected again: structure and labels
+cannot see a host change in what a button means, such as an Add whose handler now sends a write.
+
+**Consequences.** A KMITL redeploy that leaves every registration part as recorded keeps Add for
+me working on regular registration with one script read per new build per browser. A change to
+any part of that page turns the observer and fill off there until a review records the build,
+while pre registration follows its own result. The Revisit trigger above about registration parts
+is met by this amendment.
