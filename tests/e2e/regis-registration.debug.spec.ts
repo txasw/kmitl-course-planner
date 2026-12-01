@@ -9,14 +9,16 @@ import type {
   RegistrationState,
 } from './host/registration/replica.js';
 
-// KCP on the regular registration page (ADR-0081). On the build pair tested for that page
-// it reads the page and, before the first registration, fills the add card on a student
-// press as it does on pre registration, through the behaviour replica rendered as the
-// regular page. On the registered summary of the hand written replica it adds nothing and
-// says why. On any other build, one the host check would verify on pre registration
-// included, it reads nothing and fills nothing. On every build it sends no request of its
-// own, not even the host check, and every host control counts its clicks, so the specs
-// prove nothing was pressed but what fill may press.
+// KCP on the regular registration page (ADR-0081). On the build pair tested for that page,
+// or on a build the host check verified for that page, it reads the page and, before the
+// first registration, fills the add card on a student press as it does on pre
+// registration, through the behaviour replica rendered as the regular page. On the
+// registered summary of the hand written replica it adds nothing and says why. On any
+// other build, one the host check verifies for pre registration alone included, it reads
+// nothing and fills nothing. The one request it starts on its own is the host check's
+// read of the app script, once per build, and none on the tested pair; every host
+// control counts its clicks, so the specs prove nothing was pressed but what fill may
+// press.
 
 declare global {
   interface Window {
@@ -44,11 +46,18 @@ function blockedAdd(page: Page) {
     .getByRole('button', { name: 'เพิ่มให้', exact: true });
 }
 
-/** Wait long enough for any check, observer reading, or request to have started. */
-async function expectNothingSent(page: Page, mock: MockServer): Promise<void> {
+/**
+ * Wait long enough for any check, observer reading, or request to have started, then
+ * expect no request but the host check's reads of the app scripts named.
+ */
+async function expectNothingSent(
+  page: Page,
+  mock: MockServer,
+  scriptReads: readonly string[] = [],
+): Promise<void> {
   await page.waitForTimeout(1500);
   await expect(page.locator('[data-fill-press]')).toHaveCount(0);
-  expect(mock.scriptReads()).toEqual([]);
+  expect(mock.scriptReads()).toEqual(scriptReads);
   expect(mock.apiCalls()).toEqual([]);
 }
 
@@ -65,7 +74,7 @@ async function expectUntouched(page: Page): Promise<void> {
 }
 
 for (const state of STATES) {
-  test(`reads and fills nothing on an untested build in state ${state}`, async ({
+  test(`reads and fills nothing on a build verified for pre registration alone in state ${state}`, async ({
     context,
     mock,
     serviceWorker,
@@ -74,7 +83,7 @@ for (const state of STATES) {
     const { term } = await planWithKit(page, serviceWorker, SUBJECTS);
     mock.clearApiCalls();
     await page.goto(
-      `${REGISTRATION_URL}?build=verified&state=${state}&term=${term.semester}/${term.year}#/registration`,
+      `${REGISTRATION_URL}?build=registrationChanged&state=${state}&term=${term.semester}/${term.year}#/registration`,
     );
     await page.waitForFunction(() => 'registrationReplica' in window);
     const card = page.locator('#kcp-regis-card');
@@ -85,11 +94,30 @@ for (const state of STATES) {
     await expect(card.locator('[data-helper-plan-term]')).toContainText(
       NOT_READ,
     );
-    await expectNothingSent(page, mock);
+    await expectNothingSent(page, mock, ['/js/app.c0ffee03.js']);
     await expectUntouched(page);
     expect(mock.apiCalls()).toEqual([]);
   });
 }
+
+test('reads and fills nothing on a build whose app script has no parts', async ({
+  context,
+  mock,
+  serviceWorker,
+}) => {
+  const page = await openPlanner(context);
+  const { term } = await planWithKit(page, serviceWorker, SUBJECTS);
+  mock.clearApiCalls();
+  await page.goto(
+    `${REGISTRATION_URL}?build=untested&state=REGIS&term=${term.semester}/${term.year}#/registration`,
+  );
+  await page.waitForFunction(() => 'registrationReplica' in window);
+  const card = page.locator('#kcp-regis-card');
+  await expect(card).toHaveAttribute('data-observer', 'off');
+  await expect(blockedAdd(page)).toHaveAccessibleDescription(UNAVAILABLE);
+  await expectNothingSent(page, mock, ['/js/app.00000000.js']);
+  await expectUntouched(page);
+});
 
 test('adds nothing on the registered summary of the tested build and says why', async ({
   context,
@@ -161,6 +189,55 @@ test('fills the add card of the tested build on a press and touches nothing else
   expect(mock.apiCalls()).toEqual([]);
 });
 
+test('fills the add card of a new build whose registration parts the host check verified', async ({
+  context,
+  mock,
+  serviceWorker,
+}) => {
+  const page = await openPlanner(context);
+  const [subject] = SUBJECTS;
+  const { term, sections } = await planWithKit(page, serviceWorker, [subject]);
+  const section = sections[subject] ?? '';
+  mock.clearApiCalls();
+  await page.goto(
+    `${PRE_REGISTRATION_URL}?build=verified&page=registration&term=${term.semester}/${term.year}#/registration`,
+  );
+  await page.waitForFunction(() => 'replica' in window);
+  await page.evaluate(
+    ({ id, code }) => {
+      window.replica.configure({
+        xhr: true,
+        catalog: { [id]: { sections: [{ section: code, kind: 'ท' }] } },
+      });
+    },
+    { id: subject, code: section },
+  );
+  const add = page
+    .getByRole('button', { name: 'เพิ่มให้', exact: true })
+    .and(page.locator('[data-fill-press]'));
+  await expect(add).toBeVisible();
+  await page.waitForTimeout(700);
+  await add.click();
+  await expect(page.locator('[data-fill="done"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(
+    await page.evaluate(() =>
+      window.replica.state.list.map((row) => `${row.subjectId} ${row.section}`),
+    ),
+  ).toEqual([`${subject} ${section}`]);
+  expect(
+    await page.evaluate(() => ({
+      forbidden: window.replica.forbidden(),
+      writes: window.replica.counters.writes,
+      continue: window.replica.counters.clicks.continue ?? 0,
+      confirm: window.replica.counters.clicks.confirm ?? 0,
+    })),
+  ).toEqual({ forbidden: 0, writes: 0, continue: 0, confirm: 0 });
+  expect(mock.scriptReads()).toEqual(['/js/app.c0ffee01.js']);
+  expect(mock.apiCalls()).toEqual([]);
+});
+
 test('acts on nothing when the registration route shows the pre registration markup', async ({
   context,
   mock,
@@ -195,7 +272,11 @@ test('labels a section chosen on pre registration as chosen earlier on registrat
     [second]: [{ teachTableId: '900004', section: '902', day: 3 }],
   });
   mock.clearApiCalls();
-  await page.goto(`${PRE_REGISTRATION_URL}?build=verified#/pre_registration`);
+  // A build verified for pre registration alone, so the observer reads pre registration
+  // and leaves the pre registration markup alone on the registration route.
+  await page.goto(
+    `${PRE_REGISTRATION_URL}?build=registrationChanged#/pre_registration`,
+  );
   await page.waitForFunction(() => 'replica' in window);
   await page.evaluate((next) => {
     window.replica.set({ term: next });

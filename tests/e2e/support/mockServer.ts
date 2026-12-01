@@ -31,28 +31,37 @@ const TESTED_VENDOR = '7ab4925e';
 // The app builds a spec may ask for by name: one KCP was not tested with, the build of
 // 2026-11-25 09:53 GMT, whose route with its periods and its period check the replica
 // renders when served under its name, the build tested on regular registration
-// (ADR-0081), and two names KCP was never tested with whose app script the host check
-// reads (ADR-0079): one whose parts are the replica bundle's, which the debug build
-// records, and one with a label changed.
+// (ADR-0081), and three names KCP was never tested with whose app script the host check
+// reads (ADR-0079): one whose parts on both pages are the replica bundle's, which the
+// debug build records, one with a label of both pages changed, and one with a component
+// only regular registration renders changed, verified for pre registration alone.
 const NAMED_APPS: Readonly<Record<string, string>> = {
   untested: '00000000',
   a1e43722: 'a1e43722',
   regular: '007fff85',
   verified: 'c0ffee01',
   changed: 'c0ffee02',
+  registrationChanged: 'c0ffee03',
 };
 
 /**
  * The app script the worker's host check reads, told from the page's own script load by
  * its fetch destination: the replica bundle under the verified name, the same with one
- * label changed under the changed name, and the boot script, which has no parts, under
- * any other name.
+ * label changed under the changed name, the same with the regular registration complete
+ * step changed under the registration changed name, and the boot script, which has no
+ * parts, under any other name.
  */
 function checkedScript(hash: string): string {
   const replica = readFileSync(HOST_CHECK_REPLICA, 'utf8');
   if (hash === NAMED_APPS.verified) return replica;
   if (hash === NAMED_APPS.changed) {
     return replica.replace('continuous:"Continue"', 'continuous:"Next"');
+  }
+  if (hash === NAMED_APPS.registrationChanged) {
+    return replica.replace(
+      'name:"RegisComplete"',
+      'name:"RegisComplete",kcpChange:1',
+    );
   }
   return readFileSync(resolve(REPLICA_DIR, 'boot.js'), 'utf8');
 }
