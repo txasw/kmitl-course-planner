@@ -87,6 +87,17 @@ describe('the fill actuator', () => {
     expect(page.counters.reads).toBe(0);
   });
 
+  it.each([`${ID}9`, `x${ID}`, ID.slice(0, 7)])(
+    'leaves a field holding %s',
+    (value) => {
+      const page = mount({ add: { value } });
+      expect(clearSubjectId(required(resolveField(document)), ID)).toBe(
+        'stale',
+      );
+      expect(page.state.add.value).toBe(value);
+    },
+  );
+
   it('opens the menu, chooses an option, and presses Add', async () => {
     const page = mount();
     enterSubjectId(required(resolveField(document)), planned());

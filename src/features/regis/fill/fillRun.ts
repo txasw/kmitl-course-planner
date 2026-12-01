@@ -129,6 +129,12 @@ export async function startFill(
     .slice(0, blocked < 0 ? undefined : blocked)
     .filter((item): item is FillTarget => !('reason' in item));
   const hash = readLocationHash();
+  // A press that names a turned down subject tries it again: its mark goes, while the
+  // run still knows the id, so a field that holds it is emptied first.
+  const turnedDown = new Set(fillStore.getState().turnedDown);
+  fillStore.setState({
+    turnedDown: [...turnedDown].filter((id) => !scope.includes(id)),
+  });
   const tripwire = startTripwire();
   fillStore.setState({
     stop: false,
@@ -176,7 +182,7 @@ export async function startFill(
           fillStore.setState({ turnedDown: [...turnedDown, subjectId] });
         }
       },
-      turnedDown: new Set(fillStore.getState().turnedDown),
+      turnedDown,
       onRefusal: () => {
         const key = buildKey(names);
         if (key !== null) regisStore.getState().latchBuild(key);

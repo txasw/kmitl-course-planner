@@ -358,9 +358,11 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
   }
 
   // Empties the field of an id the host turned down and waits for the card to read empty.
-  // An empty field makes the host send nothing, so any request meanwhile stops the run.
+  // An empty field makes the host send nothing, so a request since the run's last check
+  // stops the run; the count carries, so none after an action of KCP's is left out. A
+  // field the host already emptied is not acted on.
   async function clearTurnedDown(subjectId: string): Promise<void> {
-    const before = tripwire.count();
+    if (read()?.card?.status === 'empty') return;
     await act(() => {
       const field = resolveField(doc, hostPage);
       return field === null ? null : clearSubjectId(field, subjectId);
@@ -370,7 +372,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
       timing.settle,
       'notRecognised',
     );
-    if (tripwire.count() !== before) stop('pageRequest');
+    if (tripwire.count() !== requests) stop('pageRequest');
   }
 
   async function fillOne(target: FillTarget): Promise<boolean> {
@@ -386,7 +388,7 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
     const clash = listClash(observation, target, kit);
     if (clash !== null) stop(clash);
     const card = observation.card;
-    const toasts = observation.toasts.length;
+    let toasts = observation.toasts.length;
     if (!acted) requests = tripwire.count();
     const resume =
       card?.status === 'offered' && card.subjectId === target.subjectId;
@@ -397,11 +399,21 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
         (card?.status === 'refused' ||
           (card?.status === 'entered' && deps.turnedDown.has(held)))
       ) {
+        // The page's own message about another id is the host's answer for it, so that
+        // subject is marked before the field empties. An id the press names itself is a
+        // try again, entered anew once the field is empty.
+        if (held !== target.subjectId) deps.onTurnedDown(held);
         await clearTurnedDown(held);
-        requests = tripwire.count();
+        toasts = read()?.toasts.length ?? toasts;
       } else if (card?.status !== 'empty') {
         stop('fieldNotEmpty');
       }
+      // A message still up from an earlier refusal of this subject would read the card
+      // as refused before the host answers, so the card counts only without one.
+      const toldBefore = (read()?.toasts ?? []).some(
+        (toast) =>
+          toast.kind === 'refused' && toast.subjectId === target.subjectId,
+      );
       deps.onStep(target.subjectId, 'enter', []);
       await act(() => {
         const field = resolveField(doc, hostPage);
@@ -416,7 +428,21 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
           if (fresh.some((toast) => toast.kind === 'alreadyListed')) {
             return 'listedOther';
           }
-          if (fresh.some((toast) => toast.kind === 'refused')) return 'refused';
+          // A refusal counts only when it names this subject. The card reads refused
+          // from the newest message about the id in the field, which also holds when an
+          // older message closed as this one came and the count stayed the same.
+          if (
+            fresh.some(
+              (toast) =>
+                toast.kind === 'refused' &&
+                toast.subjectId === target.subjectId,
+            ) ||
+            (!toldBefore &&
+              seen.card?.status === 'refused' &&
+              seen.card.subjectId === target.subjectId)
+          ) {
+            return 'refused';
+          }
           return fresh.length > 0 ? 'notRecognised' : null;
         },
         timing.answer,
@@ -425,8 +451,9 @@ export async function runFill(deps: FillDeps): Promise<FillOutcome> {
       if (tripwire.count() - requests > 1) stop('pageRequest');
       requests = tripwire.count();
       if (answer === 'refused') {
-        await clearTurnedDown(target.subjectId);
+        // The refusal is the host's answer whether or not the field then empties.
         deps.onTurnedDown(target.subjectId);
+        await clearTurnedDown(target.subjectId);
         return false;
       }
       if (answer !== 'offered') stop(answer);
