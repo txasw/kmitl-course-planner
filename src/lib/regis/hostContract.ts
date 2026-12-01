@@ -146,6 +146,8 @@ export const HOST_LABELS = {
   clash: [
     'มีวันเวลาสอบชนกับวิชาที่เลือกไว้แล้ว',
     'มีวันเวลาเรียนชนกับวิชาที่เลือกไว้แล้ว',
+    'ในกลุ่ม "ปฏิบัติ" มีวันเวลาสอบชนกับวิชาที่เลือกไว้แล้ว',
+    'ในกลุ่ม "ปฏิบัติ" มีวันเวลาเรียนชนกับวิชาที่เลือกไว้แล้ว',
     'An exam date and time conflict with the selected subjects.',
     'A class date and time conflict with the selected subjects.',
     'A practice exam date and time conflict with the selected subjects.',
