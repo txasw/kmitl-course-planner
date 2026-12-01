@@ -77,6 +77,7 @@ async function openHelper(
   serviceWorker: Worker,
   viewport: { width: number; height: number },
   language: Language = 'th',
+  turnedDown: readonly string[] = [],
 ): Promise<void> {
   const { term, sections } = await planWithKit(page, serviceWorker, SUBJECTS, {
     [SECOND]: [{ teachTableId: '900004', section: '902', day: 3 }],
@@ -101,7 +102,11 @@ async function openHelper(
       catalog: Object.fromEntries(
         SUBJECTS.map((id) => [
           id,
-          { sections: [{ section: sections[id] ?? '', kind: 'ท' as const }] },
+          turnedDown.includes(id)
+            ? { sections: [], refused: true }
+            : {
+                sections: [{ section: sections[id] ?? '', kind: 'ท' as const }],
+              },
         ]),
       ),
     },
@@ -239,6 +244,50 @@ test.describe('Add all for me', () => {
     await expect(
       page.getByRole('menuitem', { name: 'เพิ่มให้ทุกวิชา' }),
     ).toHaveCount(0);
+  });
+});
+
+test.describe('a subject the page turns down', () => {
+  test('empties the field, marks it, and fills the next subject in the same run', async ({
+    context,
+    mock,
+    serviceWorker,
+  }) => {
+    const page = await openPlanner(context);
+    // The page turns the first subject down at its eligibility read, as for a missing
+    // prerequisite.
+    await openHelper(page, serviceWorker, { width: 1366, height: 768 }, 'th', [
+      FIRST,
+    ]);
+    mock.clearApiCalls();
+    await expect(card(page)).toBeVisible();
+
+    await card(page).getByRole('button', { name: 'เพิ่มเติม' }).click();
+    const addAll = page
+      .getByRole('menuitem', { name: 'เพิ่มให้ทุกวิชา' })
+      .and(page.locator('[data-fill-press]'));
+    await expect(addAll).toBeVisible();
+    await page.waitForTimeout(700);
+    await addAll.click();
+    await expect(card(page)).toHaveAttribute('data-fill', 'done', {
+      timeout: 30_000,
+    });
+    await expect(chip(page, FIRST)).toHaveAttribute('data-status', 'refused');
+    for (const id of SUBJECTS.slice(1)) {
+      await expect(chip(page, id)).toHaveAttribute('data-status', 'added');
+    }
+    const state = await page.evaluate(() => ({
+      field: window.replica.state.add.value,
+      listed: window.replica.state.list.map((row) => row.subjectId),
+    }));
+    expect(state).toEqual({ field: '', listed: SUBJECTS.slice(1) });
+    // Closing the page message keeps the subject marked as turned down.
+    await page.evaluate(() => {
+      window.replica.set({ toasts: [] });
+    });
+    await expect(chip(page, FIRST)).toHaveAttribute('data-status', 'refused');
+    await expectNothingForbidden(page);
+    expect(mock.apiCalls()).toEqual([]);
   });
 });
 
