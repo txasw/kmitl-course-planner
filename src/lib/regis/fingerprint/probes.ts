@@ -4,21 +4,20 @@
 // pageProbes.ts, a changed interval in the period check, a changed timeout in the API
 // client, a changed write endpoint name, a plugin and an action call added to the store,
 // a statement and a global mixin added to what the module runs as it loads, a document
-// listener added inside a declaration, each page's route moved, a changed label of each
-// page, an added call in the API method each add subject card calls (apiProbes.ts), and
-// the App shell probes of shellProbes.ts. scripts/host-fingerprint.mjs runs
+// listener added inside a declaration, each page's route moved, shadowed, or aliased
+// (routeProbes.ts), a changed label of each page, an added call in the API method each
+// add subject card calls (apiProbes.ts), and the App shell probes of shellProbes.ts. scripts/host-fingerprint.mjs runs
 // them, and the shell's neutral edits, on the saved host bundles and the unit tests run
 // them on the replica bundle, so both check the same edits. Nothing here ships: the
 // worker imports none of it.
 
-import { API_PROBES } from './apiProbes.ts';
+import { API_NEUTRAL_EDITS, API_PROBES } from './apiProbes.ts';
 import {
   catalogNames,
   clientSpan,
   locateComponent,
   periodMixins,
   storeNames,
-  stringsOf,
   text,
 } from './locate.ts';
 import { catalogOpens, valueIndex } from './labels.ts';
@@ -27,8 +26,15 @@ import { addSubjectOf, PAGE_PROBES } from './pageProbes.ts';
 import { PAGE_COMPONENTS, type FingerprintPage } from './partIds.ts';
 import { expressionEnd } from './scopes.ts';
 import { moduleItems, storeSpan } from './setup.ts';
-import { firstIn, insertAfter, replaceAt, type Probe } from './probeEdits.ts';
-import { SHELL_PROBES } from './shellProbes.ts';
+import {
+  firstIn,
+  insertAfter,
+  replaceAt,
+  type NeutralEdit,
+  type Probe,
+} from './probeEdits.ts';
+import { ROUTE_NEUTRAL_EDITS, ROUTE_PROBES } from './routeProbes.ts';
+import { NEUTRAL_EDITS, SHELL_PROBES } from './shellProbes.ts';
 import { writeReferences } from './writes.ts';
 
 /** The host store's definition in a bundle, or null. */
@@ -70,31 +76,6 @@ function inDeclaration(source: string, effect: string): string | null {
     ')' +
     source.slice(close)
   );
-}
-
-/** The route path of each page, which a probe gives another path. */
-const ROUTE_PATHS: readonly [FingerprintPage, string][] = [
-  ['preRegistration', '/pre_registration'],
-  ['registration', '/registration'],
-];
-
-function routeProbe([page, path]: [FingerprintPage, string]): Probe {
-  return {
-    id: `route:setup:${page}`,
-    part: 'setup',
-    page,
-    describe: `the ${path} route given another path`,
-    apply: (source) => {
-      const bundle = readBundle(source);
-      const at = stringsOf(bundle, `"${path}"`).find(
-        (index) =>
-          text(bundle, index - 2) === 'path' && text(bundle, index - 1) === ':',
-      );
-      return at === undefined
-        ? null
-        : replaceAt(source, bundle, at, `"${path}_probe"`);
-    },
-  };
 }
 
 /**
@@ -255,8 +236,15 @@ export const PROBES: readonly Probe[] = [
         'document.addEventListener("click",function(){},!0)',
       ),
   },
-  ...ROUTE_PATHS.map(routeProbe),
+  ...ROUTE_PROBES,
   ...API_PROBES,
   ...SHELL_PROBES,
   ...LABEL_PROBES.map(labelProbe),
+];
+
+/** Every edit that must change no part: the App shell's, the API classes', the routes'. */
+export const ALL_NEUTRAL_EDITS: readonly NeutralEdit[] = [
+  ...NEUTRAL_EDITS,
+  ...API_NEUTRAL_EDITS,
+  ...ROUTE_NEUTRAL_EDITS,
 ];

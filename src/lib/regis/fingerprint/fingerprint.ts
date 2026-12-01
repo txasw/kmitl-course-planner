@@ -25,7 +25,8 @@ import { WRITE_DIGESTS, writeReferences } from './writes.ts';
  * The version of the extraction and the canonical text. A change to either changes
  * every fingerprint, so the recorded table and any stored fingerprint are of a version.
  * Version 6 reads an API class with only the methods a part names and labels bindings by
- * their first use in each definition written (apiClasses.ts).
+ * their first use in each definition written (apiClasses.ts), and its setup reads every
+ * route entry the router may take for the page's path (routes.ts).
  */
 export const FINGERPRINT_VERSION = 6;
 

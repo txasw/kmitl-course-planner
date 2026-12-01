@@ -33,10 +33,14 @@ function itemTexts(body: string): string[] {
 }
 
 /** The setup part's canonical text of a module body, with `pages` as page names. */
-function setupText(body: string, pages: string[] = []): string | null {
+function setupText(
+  body: string,
+  pages: string[] = [],
+  paths: string[] = [],
+): string | null {
   const bundle = moduleBundle(body);
   const module = moduleIn(bundle);
-  const setup = setupRoots(bundle, module, new Set(pages));
+  const setup = setupRoots(bundle, module, new Set(pages), new Set(paths));
   const boundary = new Map(setup.boundary);
   for (const page of pages) boundary.set(page, 'page');
   return canonicalText(bundle, module, setup.roots, boundary, {
@@ -158,6 +162,76 @@ describe('setupRoots', () => {
     expect(
       setupText(body.replace('"/pre_registration",', '"/pre_reg",'), ['G']),
     ).not.toBe(text);
+  });
+
+  it('reads every entry the router may take for the page path, in table order', () => {
+    const body =
+      'var P=[{path:"/staff",name:"staff",component:W},{path:"/registration",name:"registration",component:G},{path:"/registration_x",name:"registration_x",component:X}],R=new l.Ay({routes:P});';
+    const read = (edited: string) =>
+      setupText(edited, ['G'], ['/registration']);
+    const text = read(body);
+    expect(text).not.toContain('"/staff"');
+    expect(text).not.toContain('"/registration_x"');
+    expect(
+      read(
+        body.replace(
+          '{path:"/staff"',
+          '{path:"/other",component:Y},{path:"/staff"',
+        ),
+      ),
+    ).toBe(text);
+    // A new entry before the page's own, in other case with a trailing slash.
+    expect(
+      read(
+        body.replace(
+          '{path:"/registration",',
+          '{path:"/Registration/",component:Y},{path:"/registration",',
+        ),
+      ),
+    ).not.toBe(text);
+    // The same entry after it, which the order of the roots tells apart.
+    const before = read(
+      body.replace(
+        '{path:"/registration",',
+        '{path:"/registration",component:Y},{path:"/registration",',
+      ),
+    );
+    const after = read(
+      body.replace(
+        'component:G}',
+        'component:G},{path:"/registration",component:Y}',
+      ),
+    );
+    expect(before).not.toBe(text);
+    expect(after).not.toBe(text);
+    expect(after).not.toBe(before);
+    // An alias of another entry, alone or in a list.
+    expect(
+      read(
+        body.replace(
+          'name:"registration_x",',
+          'name:"registration_x",alias:"/registration",',
+        ),
+      ),
+    ).not.toBe(text);
+    expect(
+      read(
+        body.replace(
+          'name:"registration_x",',
+          'name:"registration_x",alias:["/x","/registration"],',
+        ),
+      ),
+    ).not.toBe(text);
+    // A pattern path, a computed alias, and child routes may answer any path.
+    expect(read(body.replace('"/staff"', '"/:page"'))).toContain('"/:page"');
+    expect(
+      read(body.replace('name:"staff",', 'name:"staff",alias:Q,')),
+    ).toContain('"/staff"');
+    expect(
+      read(body.replace('name:"staff",', 'name:"staff",children:[],')),
+    ).toContain('"/staff"');
+    // The other page's path is not this page's.
+    expect(read(body.replace('"/staff"', '"/pre_registration"'))).toBe(text);
   });
 
   it('leaves the lists of route names the guard reads as boundaries', () => {

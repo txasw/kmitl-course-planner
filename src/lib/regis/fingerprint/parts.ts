@@ -29,6 +29,7 @@ import type {
   Span,
 } from './module.ts';
 import {
+  PAGE_PATHS,
   RENDERED_BY,
   pageComponents,
   type ComponentPart,
@@ -138,7 +139,7 @@ export function locateParts(
   for (const component of components.values()) {
     for (const name of component.names) pages.add(name);
   }
-  const setup = setupRoots(bundle, module, pages);
+  const setup = setupRoots(bundle, module, pages, new Set([PAGE_PATHS[page]]));
   if (setup.roots.length > 0) {
     write(
       'setup',
