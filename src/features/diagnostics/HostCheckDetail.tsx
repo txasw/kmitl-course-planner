@@ -1,18 +1,20 @@
 // Debug only. What the host check found for this page's build (ADR-0079), under the
 // helper's bar for a build KCP was not tested with: which parts of the app script differ
-// from the closest tested build, or why there is no fingerprint. Copy is hardcoded
+// from the closest build tested on the companion page on screen (ADR-0081), or why there
+// is no fingerprint. Copy is hardcoded
 // English because it ships only in debug builds and is never user facing. This module
 // ships only in the debug chunk and embeds the canary the production bundle check greps
 // for.
 
 import { useStore } from 'zustand';
-import type { HostBuildVerdict } from '@/lib/regis/buildVerdict';
+import type { PageVerdict } from '@/lib/regis/buildVerdict';
 import { buildCheckStore } from '@/features/regis/host/buildCheckStore';
+import { useCompanionRoute } from '@/features/regis/useCompanion';
 
 /** @canary The marker the CI bundle check greps for (ADR-0014). */
 export const DEBUG_CANARY = 'kcp-debug-canary';
 
-export function hostCheckText(verdict: HostBuildVerdict | null): string {
+export function hostCheckText(verdict: PageVerdict | null): string {
   if (verdict === null) return 'Host check: running';
   switch (verdict.status) {
     case 'mismatch':
@@ -30,7 +32,8 @@ export function hostCheckText(verdict: HostBuildVerdict | null): string {
 
 export function HostCheckDetail() {
   const check = useStore(buildCheckStore, (state) => state.check);
-  if (check === null) {
+  const page = useCompanionRoute();
+  if (check === null || page === null) {
     return null;
   }
   return (
@@ -38,7 +41,7 @@ export function HostCheckDetail() {
       data-testid="kcp-host-check"
       className="mx-1 mb-2 px-2 text-xs break-words text-ink-soft"
     >
-      {hostCheckText(check.verdict)}
+      {hostCheckText(check.verdict?.[page] ?? null)}
     </p>
   );
 }

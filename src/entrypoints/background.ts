@@ -15,6 +15,10 @@ import { answerWelcomeClaim } from '@/lib/shell/welcomeClaim';
 import { createCacheStore } from '@/lib/api/cache';
 import { createHostCheck } from '@/lib/api/hostCheck';
 import type { RecordedBuild } from '@/lib/regis/fingerprint/fingerprint';
+import {
+  FINGERPRINT_PAGES,
+  type FingerprintPage,
+} from '@/lib/regis/fingerprint/partIds';
 import { RECORDED_BUILDS } from '@/lib/regis/fingerprint/recorded';
 import { createHostCheckRepository } from '@/lib/storage/hostChecks';
 import { createCoreHandlers } from '@/lib/api/coreHandlers';
@@ -68,9 +72,12 @@ export default defineBackground(() => {
   const cache = createCacheStore(createBrowserStorageAdapter());
   const env = createDefaultEnv();
   const gateway = createGateway({ cache, env });
-  // The tested builds the host check compares a new build with; a debug build adds the
-  // replica bundle's, so the end to end specs can serve it under an untested name.
-  const recorded: RecordedBuild[] = [...RECORDED_BUILDS];
+  // The tested builds the host check compares a new build with, per page; a debug build
+  // adds the replica bundle's, so the end to end specs can serve it under an untested name.
+  const recorded: Record<FingerprintPage, RecordedBuild[]> = {
+    preRegistration: [...RECORDED_BUILDS.preRegistration],
+    registration: [...RECORDED_BUILDS.registration],
+  };
   const hostCheck = createHostCheck({
     env,
     repo: createHostCheckRepository(createBrowserStorageAdapter()),
@@ -154,8 +161,9 @@ export default defineBackground(() => {
         router,
         clearCache: () => cache.clear(),
         actionClick: onActionClick,
-        addRecorded: (build) => {
-          recorded.push(build);
+        addRecorded: (builds) => {
+          for (const page of FINGERPRINT_PAGES)
+            recorded[page].push(builds[page]);
         },
       });
       logger.debug('diagnostics interceptors installed');

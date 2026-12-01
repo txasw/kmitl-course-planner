@@ -78,6 +78,20 @@ export function locateComponent(
   const optionsName = text(bundle, open - 2);
   const options = module?.definitions.get(optionsName);
   if (module === null || options?.start !== open) return null;
+  return componentOf(bundle, module, optionsName, options);
+}
+
+/**
+ * The component whose options are the definition `optionsName`: the one call that binds
+ * those options to a render function, and every module name that stands for it. Null
+ * when no call or more than one binds them.
+ */
+export function componentOf(
+  bundle: Bundle,
+  module: ModuleScope,
+  optionsName: string,
+  options: Span,
+): Component | null {
   const names = new Set([
     optionsName,
     ...aliasesOf(module, bundle, optionsName),

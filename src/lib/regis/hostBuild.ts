@@ -62,7 +62,7 @@ export function buildTrust(
   if (check?.key !== buildKey(names) || check.verdict === null) {
     return 'checking';
   }
-  return isTrusted(check.verdict) ? 'tested' : 'untested';
+  return isTrusted(check.verdict[page]) ? 'tested' : 'untested';
 }
 
 export function fillGate(

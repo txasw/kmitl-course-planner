@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { TypedSend } from '@/lib/messaging/sendTyped';
+import { everyPage } from '@/lib/regis/buildVerdict';
 import { buildCheckStore } from './host/buildCheckStore';
 import { checkHostBuild, useHostBuildCheck } from './useHostBuildCheck';
 
 const VENDORS = 'chunk-vendors.7ab4925e.js';
 const NEW = ['app.c0ffee01.js', VENDORS];
 const PAGE = '#/pre_registration';
+const VERIFIED = everyPage({ status: 'verified' });
 
 function sender(reply: unknown) {
   const send = vi.fn(() => Promise.resolve(reply));
@@ -40,7 +42,7 @@ afterEach(() => {
 
 describe('checkHostBuild', () => {
   it('sends only the two public names, once per build, and keeps the verdict', async () => {
-    const { send, typed } = sender({ ok: true, value: { status: 'verified' } });
+    const { send, typed } = sender({ ok: true, value: VERIFIED });
     const pending = checkHostBuild(typed, NEW, PAGE);
     expect(buildCheckStore.getState().check).toEqual({
       key: 'app.c0ffee01.js chunk-vendors.7ab4925e.js',
@@ -54,13 +56,11 @@ describe('checkHostBuild', () => {
       app: 'app.c0ffee01.js',
       vendors: VENDORS,
     });
-    expect(buildCheckStore.getState().check?.verdict).toEqual({
-      status: 'verified',
-    });
+    expect(buildCheckStore.getState().check?.verdict).toEqual(VERIFIED);
   });
 
   it('asks nothing for a tested pair or an untested vendor script', async () => {
-    const { send, typed } = sender({ ok: true, value: { status: 'verified' } });
+    const { send, typed } = sender({ ok: true, value: VERIFIED });
     await checkHostBuild(typed, ['app.ba450963.js', VENDORS], PAGE);
     await checkHostBuild(
       typed,
@@ -72,7 +72,7 @@ describe('checkHostBuild', () => {
   });
 
   it('asks nothing on any page but pre registration', async () => {
-    const { send, typed } = sender({ ok: true, value: { status: 'verified' } });
+    const { send, typed } = sender({ ok: true, value: VERIFIED });
     for (const hash of [
       '',
       '#/',
@@ -94,16 +94,16 @@ describe('checkHostBuild', () => {
     ['no reply', undefined],
   ])('reads %s as a check that could not run', async (_name, reply) => {
     await checkHostBuild(sender(reply).typed, NEW, PAGE);
-    expect(buildCheckStore.getState().check?.verdict).toEqual({
-      status: 'failed',
-    });
+    expect(buildCheckStore.getState().check?.verdict).toEqual(
+      everyPage({ status: 'failed' }),
+    );
   });
 });
 
 describe('useHostBuildCheck', () => {
   it('sends nothing while the host is on another route, and asks once on pre registration', async () => {
     loadScripts(NEW);
-    const { send, typed } = sender({ ok: true, value: { status: 'verified' } });
+    const { send, typed } = sender({ ok: true, value: VERIFIED });
     navigate('#/teach_table_selector');
     renderHook(() => {
       useHostBuildCheck(typed);
@@ -131,7 +131,7 @@ describe('useHostBuildCheck', () => {
 
   it('sends nothing on regular registration and keeps no check', async () => {
     loadScripts(NEW);
-    const { send, typed } = sender({ ok: true, value: { status: 'verified' } });
+    const { send, typed } = sender({ ok: true, value: VERIFIED });
     navigate('#/registration');
     renderHook(() => {
       useHostBuildCheck(typed);

@@ -10,15 +10,13 @@ describe('host check repository', () => {
     const storage = createMemoryStorage();
     const repo = createHostCheckRepository(storage);
     expect(await repo.load('app.0000000a.js')).toBeNull();
-    await repo.save('app.0000000a.js', {
-      kind: 'read',
-      parts: { route: HASH },
-    });
+    const pages = {
+      preRegistration: { route: HASH },
+      registration: { route: HASH, complete: HASH },
+    };
+    await repo.save('app.0000000a.js', { kind: 'read', pages });
     await repo.save('app.0000000b.js', { kind: 'unreadable' });
-    expect(await repo.load('app.0000000a.js')).toEqual({
-      kind: 'read',
-      parts: { route: HASH },
-    });
+    expect(await repo.load('app.0000000a.js')).toEqual({ kind: 'read', pages });
     expect(await repo.load('app.0000000b.js')).toEqual({ kind: 'unreadable' });
   });
 
@@ -41,7 +39,7 @@ describe('host check repository', () => {
   it('ignores an entry of another fingerprint version', async () => {
     const storage = createMemoryStorage({
       [HOST_CHECK_KEY]: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         entries: [
           {
             app: 'app.0000000a.js',
@@ -59,14 +57,27 @@ describe('host check repository', () => {
   it.each([
     ['a value that is not the record', 'nope'],
     [
-      'an entry whose hash is not hex',
+      'a record of the first schema, which kept one page',
       {
         schemaVersion: 1,
         entries: [
           {
             app: 'app.0000000a.js',
+            version: 5,
+            result: { kind: 'read', parts: { route: HASH } },
+          },
+        ],
+      },
+    ],
+    [
+      'an entry whose hash is not hex',
+      {
+        schemaVersion: 2,
+        entries: [
+          {
+            app: 'app.0000000a.js',
             version: 1,
-            result: { kind: 'read', parts: { route: 'zz' } },
+            result: { kind: 'read', pages: { registration: { route: 'zz' } } },
           },
         ],
       },
@@ -74,7 +85,7 @@ describe('host check repository', () => {
     [
       'an entry whose name is not an app script',
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         entries: [
           {
             app: 'https://x/app.js',
@@ -87,12 +98,28 @@ describe('host check repository', () => {
     [
       'an unknown part',
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         entries: [
           {
             app: 'app.0000000a.js',
             version: 1,
-            result: { kind: 'read', parts: { other: HASH } },
+            result: {
+              kind: 'read',
+              pages: { preRegistration: { other: HASH } },
+            },
+          },
+        ],
+      },
+    ],
+    [
+      'an unknown page',
+      {
+        schemaVersion: 2,
+        entries: [
+          {
+            app: 'app.0000000a.js',
+            version: 1,
+            result: { kind: 'read', pages: { officer: { route: HASH } } },
           },
         ],
       },

@@ -24,16 +24,26 @@ describe('the host check message', () => {
     ).toBe(false);
   });
 
-  it('checks the reply down to the verdict and its parts', () => {
+  it('checks the reply down to each page verdict and its parts', () => {
     expect(
       hostBuildReplySchema.safeParse({
         ok: true,
-        value: { status: 'mismatch', parts: ['labels'] },
+        value: {
+          preRegistration: { status: 'verified' },
+          registration: { status: 'mismatch', parts: ['addChangeDelete'] },
+        },
       }).success,
     ).toBe(true);
+    const verified = { status: 'verified' };
     for (const value of [
-      { status: 'mismatch', parts: ['nothing'] },
-      { status: 'trusted' },
+      {
+        preRegistration: verified,
+        registration: { status: 'mismatch', parts: ['nothing'] },
+      },
+      { preRegistration: { status: 'trusted' }, registration: verified },
+      { preRegistration: verified },
+      { registration: verified },
+      verified,
       null,
     ]) {
       expect(hostBuildReplySchema.safeParse({ ok: true, value }).success).toBe(

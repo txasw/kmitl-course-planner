@@ -2,7 +2,11 @@
 // replaced or text inserted after one, at a token the probe finds. Nothing here ships.
 
 import type { Bundle, Span } from './module.ts';
-import type { PartId } from './partIds.ts';
+import {
+  FINGERPRINT_PAGES,
+  type FingerprintPage,
+  type PartId,
+} from './partIds.ts';
 
 export interface NeutralEdit {
   id: string;
@@ -17,6 +21,13 @@ export interface NeutralEdit {
 export interface Probe extends NeutralEdit {
   /** The part the edit is in, whose fingerprint must change. */
   part: PartId;
+  /** The one page whose part must change, or every page when absent. */
+  page?: FingerprintPage;
+}
+
+/** The pages whose fingerprint a probe's edit must change. */
+export function probePages(probe: Probe): readonly FingerprintPage[] {
+  return probe.page === undefined ? FINGERPRINT_PAGES : [probe.page];
 }
 
 export function replaceAt(

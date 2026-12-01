@@ -17,6 +17,7 @@ import type { ActionClickOutcome, ClickedTab } from '../../shell/actionClick';
 import { createAuditInterceptor } from './audit';
 import { createSimulationInterceptor } from './simulation';
 import type { RecordedBuild } from '../../regis/fingerprint/fingerprint';
+import type { FingerprintPage } from '../../regis/fingerprint/partIds';
 import { REPLICA_BUILD } from './replicaBuild';
 import { createDebugState, type DebugState } from './state';
 
@@ -74,8 +75,10 @@ export interface InstallDebugDeps {
   actionClick: (tab: ClickedTab) => Promise<ActionClickOutcome>;
   now?: () => string;
   fixtures?: Record<string, unknown>;
-  /** Records a build the host check accepts, for the replica bundle (ADR-0079). */
-  addRecorded?: (build: RecordedBuild) => void;
+  /** Records a build the host check accepts, per page, for the replica bundle (ADR-0079). */
+  addRecorded?: (
+    builds: Readonly<Record<FingerprintPage, RecordedBuild>>,
+  ) => void;
 }
 
 export function installDebug(deps: InstallDebugDeps): DebugState {
