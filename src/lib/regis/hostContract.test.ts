@@ -213,6 +213,19 @@ describe('the page build pair', () => {
   });
 });
 
+describe('the clash messages', () => {
+  it('holds the practice clash messages in both languages', () => {
+    for (const message of [
+      'ในกลุ่ม "ปฏิบัติ" มีวันเวลาสอบชนกับวิชาที่เลือกไว้แล้ว',
+      'ในกลุ่ม "ปฏิบัติ" มีวันเวลาเรียนชนกับวิชาที่เลือกไว้แล้ว',
+      'A practice exam date and time conflict with the selected subjects.',
+      'A practice class date and time conflict with the selected subjects.',
+    ]) {
+      expect(HOST_LABELS.clash).toContain(message);
+    }
+  });
+});
+
 describe('the regular registration build list', () => {
   it('holds the pairs read since 2026-11-30 and nothing older', () => {
     expect(
