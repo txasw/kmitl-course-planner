@@ -48,15 +48,16 @@ export interface PrepareHereFacts {
 }
 
 /**
- * Whether the helper offers Prepare data for a plan: on pre registration only, for a plan
- * of the term read from the page, while the helper shows its kit bar, and for the plan
- * the helper follows. A fallback plan may be of another term, and preparing it would read
- * that term's subjects at the registrar's busiest time. The helper's bar adds its own
- * check that the planner's search is connected.
+ * Whether the helper offers Prepare data for a plan: on either companion page, pre
+ * registration or regular registration, for a plan of the term read from the page, while
+ * the helper shows its kit bar, and for the plan the helper follows. A fallback plan may
+ * be of another term, and preparing it would read that term's subjects at the
+ * registrar's busiest time. The helper's bar adds its own check that the planner's search
+ * is connected.
  */
 export function canPrepareInHelper(facts: PrepareHereFacts): boolean {
   return (
-    facts.route === 'preRegistration' &&
+    facts.route !== null &&
     facts.confirmed &&
     facts.bar === 'kit' &&
     facts.samePlan

@@ -3,8 +3,9 @@
 // status region (ADR-0048), and the helper's live region. The student presses the action;
 // nothing here starts a run on its own, and a failed read is never retried. The prepare
 // card in the planner starts it at a calm time only; the helper's own row may also start
-// it on the pre registration page, from a trusted press, while no fill run is active
-// (ADR-0076), and every read still goes through the background gateway.
+// it on the pre registration and regular registration pages, from a trusted press, while
+// no fill run is active (ADR-0076), and every read still goes through the background
+// gateway.
 
 import type { Plan } from '@/lib/domain/plan';
 import type { CoreSend } from '@/lib/messaging/envelope';

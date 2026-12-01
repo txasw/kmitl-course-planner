@@ -65,11 +65,26 @@ describe('prepareRefused', () => {
     expect(prepareRefused('#/pre_registration', 'planner')).toBe(true);
   });
 
-  it('refuses it on registration and every other registration page', () => {
+  it('allows it on regular registration only from the helper', () => {
+    expect(prepareRefused('#/registration', 'helper')).toBe(false);
+    expect(prepareRefused('#/Registration/', 'helper')).toBe(false);
+    expect(prepareRefused('#/registration?step=1', 'helper')).toBe(false);
+    expect(prepareRefused('#/registration', 'planner')).toBe(true);
+  });
+
+  it('refuses it on every other registration page from either source', () => {
+    const companions = ['/pre_registration', '/registration'];
     for (const path of REGISTRATION_ROUTES) {
-      if (path === '/pre_registration') continue;
+      if (companions.includes(path)) continue;
       expect(prepareRefused(`#${path}`, 'helper')).toBe(true);
       expect(prepareRefused(`#${path}`, 'planner')).toBe(true);
+    }
+    for (const path of [
+      '/registration_for_officer',
+      '/registration_x',
+      '/registration_queue',
+    ]) {
+      expect(REGISTRATION_ROUTES).toContain(path);
     }
   });
 });

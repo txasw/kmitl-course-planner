@@ -55,12 +55,14 @@ export type PrepareSource = 'planner' | 'helper';
 
 /**
  * Whether the prepare action is refused on a page (ADR-0076). It runs at a calm time, so
- * every registration page refuses it, except pre registration when the student presses
- * prepare in the helper there: that page is where a student who never prepared is stuck,
- * its reads go through the background gateway to the public API one subject at a time
- * with no retry, and it is not the first come page. Registration itself always refuses.
+ * every registration page refuses it, except the two companion pages when the student
+ * presses prepare in the helper there: those are the pages where a student who never
+ * prepared is stuck, and the reads go through the background gateway to the public API
+ * one subject at a time with no retry, on that press alone. The planner's prepare card
+ * stays refused on every registration page, and the officer, queue, and other
+ * registration pages refuse both.
  */
 export function prepareRefused(hash: string, source: PrepareSource): boolean {
   if (!isRegistrationRoute(hash)) return false;
-  return !(source === 'helper' && companionRoute(hash) === 'preRegistration');
+  return !(source === 'helper' && companionRoute(hash) !== null);
 }

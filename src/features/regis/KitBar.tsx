@@ -1,12 +1,12 @@
 // The helper card's bar for a plan with nothing prepared (ADR-0076). It says so once, on
-// one line, and on the pre registration page it offers to prepare right there, since a
-// student who reaches the page without preparing has nowhere else to go: Prepare data
-// starts the same kit pipeline the planner's prepare card runs, one subject at a time
-// with a pause and no retry, through the background gateway. While it reads, the line
-// shows its progress and Cancel; a failed read says so and offers the press again, which
-// is the student's own, never a retry KCP makes. On the registration page, the first come
-// page, and for a plan the helper shows without having read the page term, the bar only
-// says that nothing is prepared. Data past the age limit is no fresh kit, so the same bar
+// one line, and on the pre registration and regular registration pages it offers to
+// prepare right there, since a student who reaches either page without preparing has
+// nowhere else to go: Prepare data starts the same kit pipeline the planner's prepare
+// card runs, one subject at a time with a pause and no retry, through the background
+// gateway. While it reads, the line shows its progress and Cancel; a failed read says so
+// and offers the press again, which is the student's own, never a retry KCP makes. For a
+// plan the helper shows without having read the page term, the bar only says that
+// nothing is prepared. Data past the age limit is no fresh kit, so the same bar
 // says it is older than 7 days and offers to prepare again where a press is offered, or
 // names the course search page where none is; the checklist still shows the student's
 // choices from it as older data, and fill never reads it. While another plan prepares,

@@ -2,11 +2,12 @@
 // prepare action, runs it on the student's press, and says when the kit was prepared. The
 // helper card's count and list on the registration page read each subject from there, so
 // this card keeps no review of its own. On a registration page the action is refused with
-// a one line reason before anything is sent (ADR-0075). On the pre registration page the
-// reason points to the helper's own prepare press, the one place prepare runs there
-// (ADR-0076), named by the label the checklist shows, but only while the helper offers
-// that press for the plan this card would prepare; otherwise it points to the course
-// search page, as on every other registration page. The layer fills the plan menu's
+// a one line reason before anything is sent (ADR-0075). On the pre registration and
+// regular registration pages the reason points to the helper's own prepare press, the one
+// place prepare runs there (ADR-0076), named by the label the checklist shows, but only
+// while the helper offers that press for the plan this card would prepare; otherwise it
+// points to the course search page, as on every other registration page. The layer fills
+// the plan menu's
 // slot with the action that opens the card while it is mounted, so the plan menu
 // imports nothing of the helper.
 
