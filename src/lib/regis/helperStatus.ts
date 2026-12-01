@@ -93,7 +93,6 @@ const SUBMITTED_STATUSES: ReadonlySet<HelperStatus> = new Set(
 /** The fill stops that are the page turning a subject down, and how the helper names them. */
 const STOP_STATUS: Partial<Readonly<Record<StopReason, HelperStatus>>> = {
   full: 'full',
-  refused: 'refused',
   hostClash: 'clash',
   kcpClash: 'clash',
 };
@@ -108,6 +107,11 @@ export interface HelperInput {
   adding: string | null;
   /** The stop of the last fill run the student has not moved past, or null. */
   stop: { subjectId: string; reason: StopReason } | null;
+  /**
+   * The subjects the host turned down at their eligibility read in a fill run of this
+   * visit, which read as turned down once the page no longer says so itself.
+   */
+  turnedDown?: ReadonlySet<string>;
 }
 
 export interface HelperStatuses {
@@ -119,15 +123,22 @@ export interface HelperStatuses {
   sent: boolean;
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 export function deriveHelperStatuses(input: HelperInput): HelperStatuses {
   const { checklist, stale, last, adding, stop } = input;
+  const turnedDown = input.turnedDown ?? NONE;
   const sent = checklist.rows.some((row) => RESULT_STATES.has(row.state));
   const statuses: Record<string, HelperStatus> = {};
   for (const row of checklist.rows) {
     const id = row.subjectId;
     const page = PAGE_STATUS[row.state];
     const stopped =
-      stop?.subjectId === id ? (STOP_STATUS[stop.reason] ?? 'todo') : 'todo';
+      stop?.subjectId === id
+        ? (STOP_STATUS[stop.reason] ?? 'todo')
+        : turnedDown.has(id)
+          ? 'refused'
+          : 'todo';
     statuses[id] = sent
       ? page
       : adding === id

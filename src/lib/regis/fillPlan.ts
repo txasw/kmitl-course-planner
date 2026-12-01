@@ -26,7 +26,6 @@ export const STOP_REASONS = [
   'confirmOpen',
   'fieldNotEmpty',
   'listedOther',
-  'refused',
   'notOffered',
   'notVisible',
   'practiceMissing',
