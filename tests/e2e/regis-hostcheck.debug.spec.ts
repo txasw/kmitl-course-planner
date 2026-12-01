@@ -4,14 +4,17 @@ import { test, expect, openPlanner } from './support/fixtures';
 import { planWithKit } from './support/regisKit';
 import type { Replica } from './host/pre_registration/replica.js';
 
-// The host check on the replica (ADR-0079). The page is served under app script names KCP
-// was never tested with, beside the tested vendor script. The worker reads the app script
-// once by its exact name, which the mock serves as KCP's replica bundle: under the
-// verified name its parts are the ones the debug build records, so the observer reads
-// the page and Add for me fills; under the changed name one label differs, so the helper
-// keeps today's untested build bar, fill stays off, and the debug line names the part.
-// Each build is read once: a second visit answers from what the worker kept. The page
-// itself is the same behaviour replica either way, and nothing is pressed but Add for me.
+// The host check on the replica (ADR-0079, ADR-0081). The page is served under app script
+// names KCP was never tested with, beside the tested vendor script. The worker reads the
+// app script once by its exact name, which the mock serves as KCP's replica bundle: under
+// the verified name its parts on both pages are the ones the debug build records, so the
+// observer reads the page and Add for me fills; under the changed name one label differs,
+// so the helper keeps today's untested build bar, fill stays off, and the debug line
+// names the part. Under the registration changed name only a component regular
+// registration renders differs, so the build is verified for pre registration and not
+// for regular registration. Each build is read once: a second visit, or a move to the
+// other page, answers from what the worker kept. The page itself is the same behaviour
+// replica either way, and nothing is pressed but Add for me.
 
 declare global {
   interface Window {
@@ -26,7 +29,7 @@ const SUBJECT = '90000001';
 async function openBuild(
   page: Page,
   serviceWorker: Worker,
-  build: 'verified' | 'changed' | 'untested',
+  build: 'verified' | 'changed' | 'untested' | 'registrationChanged',
 ): Promise<{ term: { year: string; semester: string }; section: string }> {
   const { term, sections } = await planWithKit(page, serviceWorker, [SUBJECT]);
   const section = sections[SUBJECT] ?? '';
@@ -152,7 +155,7 @@ test('keeps fill off on a script with no parts and says it could not be read', a
   expect(mock.scriptReads()).toEqual(['/js/app.00000000.js']);
 });
 
-test('keeps a build verified for pre registration untested on regular registration, reading no script', async ({
+test('keeps a build verified for pre registration alone untested on regular registration', async ({
   context,
   mock,
   serviceWorker,
@@ -160,35 +163,36 @@ test('keeps a build verified for pre registration untested on regular registrati
   const page = await openPlanner(context);
   await planWithKit(page, serviceWorker, [SUBJECT]);
   mock.clearApiCalls();
-  // The verified build would turn fill on at pre registration, but regular registration
-  // never runs the host check and trusts only its own tested pair (ADR-0081), so Add for
-  // me says it cannot run rather than naming a check that never comes.
-  await page.goto(`${REPLICA_URL}?build=verified#/registration`);
+  // Regular registration reads its own result of the host check (ADR-0081): the build's
+  // registration complete step differs from every build tested there, so Add for me says
+  // it cannot run once the check answers, and the debug line names that part.
+  await page.goto(`${REPLICA_URL}?build=registrationChanged#/registration`);
   await page.waitForFunction(() => 'replica' in window);
   const card = page.locator('#kcp-regis-card');
   await expect(card).toBeVisible();
   const add = card.getByRole('button', { name: 'เพิ่มให้', exact: true });
   await expect(add).toHaveAttribute('aria-disabled', 'true');
   await expect(add).toHaveAccessibleDescription('ยังใช้เพิ่มให้ไม่ได้');
-  await expect(card.getByText('KCP กำลังตรวจรุ่นของหน้านี้')).toHaveCount(0);
+  await expect(page.getByTestId('kcp-host-check')).toHaveText(
+    'Host check: parts differ from the closest tested build: complete',
+  );
   await expect(page.locator('[data-fill-press]')).toHaveCount(0);
-  await page.waitForTimeout(1000);
-  expect(mock.scriptReads()).toEqual([]);
+  expect(mock.scriptReads()).toEqual(['/js/app.c0ffee03.js']);
   expect(mock.apiCalls()).toEqual([]);
   expect(await page.evaluate(() => window.replica.interactions())).toBe(0);
 });
 
-test('keeps fill off after moving from pre registration to regular registration', async ({
+test('turns fill on at pre registration and keeps it off after moving to regular registration', async ({
   context,
   mock,
   serviceWorker,
 }) => {
   const page = await openPlanner(context);
-  await openBuild(page, serviceWorker, 'verified');
+  await openBuild(page, serviceWorker, 'registrationChanged');
   await expect(addForMe(page)).toBeVisible();
   mock.clearApiCalls();
-  // The verified verdict stands for the document, but regular registration trusts only
-  // its own tested pair, so the build reads as untested there.
+  // The verdict stands for the document with a result per page, so the move asks nothing
+  // again and reads the registration result, which keeps fill off there.
   await page.evaluate(() => {
     window.location.hash = '#/registration';
   });
@@ -203,5 +207,6 @@ test('keeps fill off after moving from pre registration to regular registration'
   await expect(card).toHaveAttribute('data-fill', 'idle');
   expect(await page.evaluate(() => window.replica.interactions())).toBe(0);
   await expectNothingForbidden(page);
+  expect(mock.scriptReads()).toEqual(['/js/app.c0ffee03.js']);
   expect(mock.apiCalls()).toEqual([]);
 });
