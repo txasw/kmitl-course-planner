@@ -15,11 +15,11 @@ declare global {
   }
 }
 
-// A student who reaches the pre registration page without preparing (ADR-0076): the
-// helper's bar says so once and offers Prepare data there, and only there. A press reads
-// each planned subject once through the background gateway, stores the kit, and Add for
-// me becomes available. The registration page offers no press. The page sends no request
-// for it, and nothing on the page is pressed or written.
+// A student who reaches the pre registration or regular registration page without
+// preparing (ADR-0076): the helper's bar says so once and offers Prepare data there. A
+// press reads each planned subject once through the background gateway, stores the kit,
+// and Add for me becomes available. Nothing is read before the press, the page sends no
+// request for it, and nothing on the page is pressed or written.
 
 const REPLICA_URL = `${REGIS_ORIGIN}/replica/pre_registration`;
 const SUBJECTS = ['90000001', '90000003'] as const;
@@ -43,18 +43,6 @@ test('prepares on the pre registration page from the helper, on a press only', a
     serviceWorker,
     SUBJECTS,
   );
-
-  // The registration page, the first come page, offers no press, on the build tested
-  // there too, where KCP reads the page.
-  await page.goto(
-    `${REPLICA_URL}?build=regular&page=registration&term=${term.semester}/${term.year}#/registration`,
-  );
-  await page.waitForFunction(() => 'replica' in window);
-  await expect(card(page)).toBeVisible();
-  await expect(card(page).locator('[data-kit-bar]')).toHaveText(
-    'ยังไม่ได้เตรียมข้อมูล',
-  );
-  await expect(prepareButton(page)).toHaveCount(0);
 
   mock.clearApiCalls();
   await page.goto(`${REPLICA_URL}#/pre_registration`);
@@ -121,6 +109,53 @@ test('prepares on the pre registration page from the helper, on a press only', a
     writes: window.replica.counters.writes,
   }));
   expect(afterFill).toEqual({ forbidden: 0, writes: 0 });
+});
+
+test('prepares on the regular registration page from the helper, on a press only', async ({
+  context,
+  mock,
+  serviceWorker,
+}) => {
+  const page = await openPlanner(context);
+  const { term } = await planWithoutKit(page, serviceWorker, SUBJECTS);
+  mock.clearApiCalls();
+  // The build tested on this page, where KCP reads the page term, so the plan is
+  // confirmed to be of the term the page registers.
+  await page.goto(
+    `${REPLICA_URL}?build=regular&page=registration&term=${term.semester}/${term.year}#/registration`,
+  );
+  await page.waitForFunction(() => 'replica' in window);
+  await expect(card(page)).toBeVisible();
+  const bar = card(page).locator('[data-kit-bar]');
+  await expect(bar).toContainText('ยังไม่ได้เตรียมข้อมูล');
+  await expect(prepareButton(page)).toBeVisible();
+  await expect(card(page).locator('[data-fill-press]')).toHaveCount(0);
+
+  // Nothing is read before the press.
+  await page.waitForTimeout(1000);
+  expect(mock.apiCalls()).toEqual([]);
+
+  await prepareButton(page).click();
+  await expect(bar).toHaveCount(0, { timeout: 15_000 });
+  expect(await storedKitPlans(serviceWorker)).toHaveLength(1);
+  expect(mock.apiCalls()).toEqual(SUBJECTS.map(() => 'get-teach-table-show'));
+  expect(mock.scriptReads()).toEqual([]);
+  await expect(
+    card(page)
+      .getByRole('button', { name: 'เพิ่มให้', exact: true })
+      .and(page.locator('[data-fill-press]')),
+  ).toBeVisible();
+
+  // The reads went through the gateway, not the page: the page counted no request of its
+  // own, and nothing on it was pressed or written.
+  expect(
+    await page.evaluate(() => ({
+      forbidden: window.replica.forbidden(),
+      writes: window.replica.counters.writes,
+      reads: window.replica.counters.reads,
+      interactions: window.replica.interactions(),
+    })),
+  ).toEqual({ forbidden: 0, writes: 0, reads: 0, interactions: 0 });
 });
 
 test('keeps an 8 day old kit as older data and never fills from it', async ({
