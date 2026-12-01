@@ -106,7 +106,7 @@ afterEach(() => {
   cleanup();
   document.head.replaceChildren();
   regisStore.setState({ run: { status: 'idle' } });
-  hostStore.setState({ termWaitOver: false });
+  hostStore.setState({ termWaitOver: false, registered: false });
   fillStore.setState({ run: { status: 'idle' }, stop: false, shown: null });
   window.location.hash = '';
 });
@@ -132,6 +132,30 @@ describe('the kit bar', () => {
     fireEvent.click(prepare);
     expect(sends).toBe(0);
     expect(regisStore.getState().run.status).toBe('idle');
+  });
+
+  it('offers no press on the registered summary, where no kit is read', () => {
+    hostStore.setState({ registered: true });
+    const card = renderOn('#/registration');
+    expect(within(card).getByText('ยังไม่ได้เตรียมข้อมูล')).toBeVisible();
+    expect(
+      within(card).queryByRole('button', { name: 'เตรียมข้อมูล' }),
+    ).toBeNull();
+    // The planner prepare card is refused there too, and points to the course search page.
+    act(() => {
+      regisStore.getState().setReadinessOpen(true);
+    });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(
+      'เตรียมข้อมูลจากตารางในหน้าลงทะเบียนไม่ได้ เปิดหน้าค้นหารายวิชาแล้วเตรียมที่หน้านั้น',
+    );
+    expect(
+      within(dialog).getByRole('button', { name: 'เตรียมลงทะเบียน' }),
+    ).toBeDisabled();
+    act(() => {
+      regisStore.getState().setReadinessOpen(false);
+    });
+    expect(sends).toBe(0);
   });
 
   for (const hash of ['#/pre_registration', '#/registration']) {

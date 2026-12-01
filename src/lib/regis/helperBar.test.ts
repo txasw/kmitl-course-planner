@@ -45,6 +45,7 @@ describe('canPrepareInHelper', () => {
     confirmed: true,
     bar: 'kit',
     samePlan: true,
+    registered: false,
   };
 
   it('offers the press on pre registration for the helper plan under its kit bar', () => {
@@ -79,6 +80,16 @@ describe('canPrepareInHelper', () => {
     expect(canPrepareInHelper({ ...registration, samePlan: false })).toBe(
       false,
     );
+  });
+
+  it('offers nothing on the registered summary, where no kit is read', () => {
+    expect(
+      canPrepareInHelper({
+        ...offered,
+        route: 'registration',
+        registered: true,
+      }),
+    ).toBe(false);
   });
 
   it('offers nothing off the two companion pages', () => {

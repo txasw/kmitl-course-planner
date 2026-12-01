@@ -31,6 +31,7 @@ import { planMenuSlotStore } from '@/features/shell/planMenuSlotStore';
 import { useQuietRoute } from '@/features/shell/quietRoute';
 import { useTranslation } from '@/features/shell/useTranslation';
 import { cancelPrepare, startPrepare } from './prepareController';
+import { hostStore } from './host/hostStore';
 import { regisStore } from './regisStore';
 import {
   useCompanionRoute,
@@ -64,6 +65,7 @@ function helperOffers(
   route: CompanionRoute | null,
   helper: CompanionView,
   planId: string | null,
+  registered: boolean,
 ): TranslationKey | null {
   const { pick, checklist } = helper;
   // The helper shows no bar at all over an empty checklist.
@@ -80,6 +82,7 @@ function helperOffers(
     confirmed: pick.kind === 'plan' && pick.confirmed,
     bar,
     samePlan: pick.kind === 'plan' && pick.plan.id === planId,
+    registered,
   });
   if (!offered) return null;
   return helper.staleKit === null
@@ -93,9 +96,10 @@ function ReadinessDialog() {
   const quiet = useQuietRoute();
   const route = useCompanionRoute();
   const helper = useCompanionView('helper');
+  const registered = useStore(hostStore, (state) => state.registered);
   // The prepare card prepares the plan the planner shows, whatever page it opens over.
   const { plan, storedKit, kitState } = useCompanionView('active');
-  const helperPress = helperOffers(route, helper, plan?.id ?? null);
+  const helperPress = helperOffers(route, helper, plan?.id ?? null, registered);
   const run = useStore(regisStore, (state) => state.run);
   const close = () => {
     regisStore.getState().setReadinessOpen(false);
