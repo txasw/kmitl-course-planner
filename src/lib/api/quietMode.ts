@@ -6,6 +6,13 @@
 // retried, since a retry adds load at the moment the registrar can least take it.
 // Whether the page is quiet is read when each request starts, so leaving the page
 // restores the normal behaviour for the next one.
+//
+// One request is started on its own on a quiet page: the host check (ADR-0079), on pre
+// registration and on regular registration alone (ADR-0081), a GET of the host's public
+// app script once per build, kept in worker memory and storage and taken from the
+// browser's HTTP cache when it holds a copy. It is one attempt by itself, so it passes
+// through here unchanged. The helper starts it only on those two routes, since the
+// worker cannot see the route.
 
 import type { RequestMessage } from '../messaging/extensionProtocol';
 import type { TypedSend } from '../messaging/sendTyped';
