@@ -280,9 +280,9 @@ wrong plan during a reload. Each finding is fixed as follows.
   reads go through the background gateway to the public API, never through the page. The refusal
   scope above therefore narrows: prepare is refused on every registration page except pre
   registration from the helper's own press (`prepareRefused` in `lib/regis/route.ts`); the
-  registration page, the first come page, offers no press and refuses, and the prepare card in the
-  planner keeps refusing on every registration page, on pre registration with a line that points to
-  the helper. Owner ruling 2A, prepare at a calm time, stays the advice; this is the exception for a
+  registration page, the first come page, offers no press and refuses (superseded by the amendment
+  of 2026-12-01, prepare on regular registration), and the prepare card in the planner keeps
+  refusing on every registration page, on pre registration with a line that points to the helper. Owner ruling 2A, prepare at a calm time, stays the advice; this is the exception for a
   student who would otherwise lose the window, which closes 2026-11-27 at 16:30. The reason now
   shows once, in the bar, and the note under Add for me that repeated it is gone; the button points
   at the bar's words.
@@ -292,7 +292,8 @@ wrong plan during a reload. Each finding is fixed as follows.
   sample the helper every 25 ms through a reload whose page first renders nothing for 2.5 seconds,
   with the active plan of another term, and find no chip, no count, no other plan, and no entry
   toast; prepare on the replica from noKit to a stored kit and a working Add for me, with the press
-  absent on the registration page; and open the card from the launcher at a phone size.
+  absent on the registration page (reversed by the amendment of 2026-12-01); and open the card from
+  the launcher at a phone size.
 
 ## Amendment, 2026-11-26: review fixes to the calm phone helper
 
@@ -384,13 +385,15 @@ guards on fill that narrow it further.
   stale kit is now a separate, display only field (`staleKit`): the checklist shows its choices and
   other sections, the chosen section labelled as from older data, and the kit bar says the data is
   older than seven days. Where the bar offers Prepare again it says to prepare at a quiet time,
-  and where it offers no press, as on regular registration, it names the course search page. The
+  and where it offers no press, as on regular registration, it names the course search page
+  (regular registration offers the press since the amendment of 2026-12-01). The
   fill input stays strictly fresh: `kit`, the one input `fillTarget` reads, stays null for a stale
   kit, so a stale kit yields no fill target, and Add for me is blocked with its own reason,
   `kitStale`, ahead of `noKit`. Under the kit bar the focused row reads the bar's words for that
   reason, as it does for `noKit`, so the card gives one instruction; elsewhere, on list rows and in
   the more menu, the reason says only that the data must be prepared again first. Prepare stays
   refused on every registration route except the helper's own press on pre registration.
+  (Superseded by the amendment of 2026-12-01, prepare on regular registration.)
 - **Tests.** Unit tests cover the block order with the route first, the host check sending nothing
   on regular registration, the shared prepare predicate's negative cases, and a stale kit giving no
   fill target. A hand written replica of the regular registration page, modelled on the host build
@@ -461,3 +464,39 @@ registration page stays at L0.
 `prepareRefused`, cited above in `lib/regis/route.ts`, now lives in
 `lib/routing/registrationRoute.ts` with the rest of the route classifier (ADR-0075, ADR-0080). The
 prepare scope it encodes is unchanged.
+
+## Amendment, 2026-12-01: prepare on regular registration
+
+The owner ruled on 2026-12-01 that the helper on the regular registration page prepares data as it
+does on pre registration. A student who reaches `#/registration` with nothing prepared, or with
+data older than seven days, saw the reason and was sent to the course search page, though Add for
+me runs on that page since ADR-0081. This amendment supersedes the statements above, each marked
+where it stands, that the registration page offers no press and refuses prepare.
+
+- **The scope.** `prepareRefused` in `lib/routing/registrationRoute.ts` lets the helper's own press
+  through on both companion pages, pre registration and regular registration, and
+  `canPrepareInHelper` in `lib/regis/helperBar.ts` offers the press on either one. The prepare card
+  in the planner stays refused on every registration page and points to the helper's press where
+  the helper offers it; the officer, graduate, queue, and future innovation pages refuse both
+  sources. Its refusal now says the planner cannot prepare on the registration pages, which stays
+  true where the helper can.
+- **The guards kept.** Every guard of the pre registration press applies unchanged: a plan
+  confirmed to be of the term read from the page, so a fallback plan of another term is never
+  prepared; the kit bar shown; the plan the helper follows; a connected search; a trusted press
+  only, never a run on open, on a plan switch, or as a default; one prepare per document; no fill
+  run active; one subject at a time with the pause of 600 ms; no retry; Cancel aborting the read in
+  flight. On regular registration the page term is read only on a build the host check trusts for
+  that page (ADR-0081), so on any other build the plan stays unconfirmed and the bar offers no
+  press and names the course search page, rather than claiming a term KCP did not read.
+- **Why the load is acceptable.** "Automatic" in the ruling means as on pre registration, not a run
+  KCP starts by itself, so quiet mode (ADR-0075) holds: nothing is sent until the student presses.
+  A press sends one GET per planned subject, one at a time, to the public get-teach-table-show
+  endpoint through the background gateway, never through the page and never to a registration
+  endpoint, with no retry, so a plan of six subjects costs six reads, the same load as six subject
+  searches the student could make on the host.
+- **Tests.** Unit tests cover both predicates on regular registration (the helper allowed, the
+  planner refused, the other registration pages refused, an unconfirmed term refused), the kit bar
+  offering Prepare data and Prepare again there and naming the course search page for an
+  unconfirmed term, the planner card pointing to the helper on both companion pages, and a debug
+  spec that prepares on the replica rendered as the regular page with nothing read before the
+  press and nothing on the page requested, pressed, or written.

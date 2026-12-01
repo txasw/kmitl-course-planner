@@ -122,7 +122,8 @@ tested for that page or in a staff session.
 
 **Quiet mode.** Unchanged. On `#/registration` KCP sends no request of its own, the host check
 included, and the prepare action stays refused there. (Superseded by the amendment of 2026-12-01,
-trust by the registration features.) The only request a fill run causes is the page's own
+trust by the registration features. Prepare from the helper's own press runs there since ADR-0076,
+amendment of 2026-12-01.) The only request a fill run causes is the page's own
 eligibility read, as on pre registration, and the tripwire counts it the same way.
 
 ## Alternatives
