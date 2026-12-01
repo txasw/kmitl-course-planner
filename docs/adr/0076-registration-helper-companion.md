@@ -481,14 +481,18 @@ where it stands, that the registration page offers no press and refuses prepare.
   the helper offers it; the officer, graduate, queue, and future innovation pages refuse both
   sources. Its refusal now says the planner cannot prepare on the registration pages, which stays
   true where the helper can.
-- **The guards kept.** Every guard of the pre registration press applies unchanged: a plan
-  confirmed to be of the term read from the page, so a fallback plan of another term is never
-  prepared; the kit bar shown; the plan the helper follows; a connected search; a trusted press
-  only, never a run on open, on a plan switch, or as a default; one prepare per document; no fill
-  run active; one subject at a time with the pause of 600 ms; no retry; Cancel aborting the read in
-  flight. On regular registration the page term is read only on a build the host check trusts for
-  that page (ADR-0081), so on any other build the plan stays unconfirmed and the bar offers no
-  press and names the course search page, rather than claiming a term KCP did not read.
+- **The guards kept.** Every guard of the pre registration press applies unchanged: a plan confirmed
+  to be of the term read from the page, so a fallback plan of another term is never prepared; the
+  kit bar shown; the plan the helper follows; a connected search; a trusted press only, never a run
+  on open, on a plan switch, or as a default; one prepare per document; no fill run active; one
+  subject at a time with the pause of 600 ms; no retry; Cancel aborting the read in flight. On
+  regular registration the page term is read only on a build the host check trusts for that page
+  (ADR-0081), so on any other build the plan stays unconfirmed and the bar offers no press and names
+  the course search page, rather than claiming a term KCP did not read. The registered summary of
+  regular registration offers no press either: Add for me never runs there (ADR-0081), so nothing on
+  it reads a kit and a press would only add reads at the registrar's busiest time.
+  `canPrepareInHelper` takes the host's `registered` fact for this, and the planner card shows its
+  refusal there.
 - **Why the load is acceptable.** "Automatic" in the ruling means as on pre registration, not a run
   KCP starts by itself, so quiet mode (ADR-0075) holds: nothing is sent until the student presses.
   A press sends one GET per planned subject, one at a time, to the public get-teach-table-show
@@ -497,7 +501,7 @@ where it stands, that the registration page offers no press and refuses prepare.
   searches the student could make on the host.
 - **Tests.** Unit tests cover both predicates on regular registration (the helper allowed, the
   planner refused, the other registration pages refused, an unconfirmed term refused), the kit bar
-  offering Prepare data and Prepare again there and naming the course search page for an
-  unconfirmed term, the planner card pointing to the helper on both companion pages, and a debug
-  spec that prepares on the replica rendered as the regular page with nothing read before the
-  press and nothing on the page requested, pressed, or written.
+  offering Prepare data and Prepare again there but no press on its registered summary, and naming
+  the course search page for an unconfirmed term, the planner card pointing to the helper on both
+  companion pages, and a debug spec that prepares on the replica rendered as the regular page with
+  nothing read before the press and nothing on the page requested, pressed, or written.
